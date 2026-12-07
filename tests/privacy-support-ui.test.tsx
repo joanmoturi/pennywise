@@ -53,9 +53,7 @@ it("creates a preview only on request and downloads only after a separate user c
   );
   await screen.findByText("Technical report preview");
   expect(download).not.toHaveBeenCalled();
-  expect(screen.getByRole("status")).toHaveTextContent(
-    "unavailable rather than assuming success",
-  );
+  expect(screen.getByRole("status")).toHaveTextContent("weren't available");
   fireEvent.click(
     screen.getByRole("button", { name: "Download technical report" }),
   );
@@ -89,8 +87,6 @@ it("reports preparation/download failures without exposing errors or starting a 
   fireEvent.click(
     screen.getByRole("button", { name: "Download technical report" }),
   );
-  expect(screen.getByRole("alert")).toHaveTextContent(
-    "download could not start",
-  );
+  expect(screen.getByRole("alert")).toHaveTextContent("couldn't start");
   expect(document.body).not.toHaveTextContent("TEST-private-path");
 });

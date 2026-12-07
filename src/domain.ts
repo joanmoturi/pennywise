@@ -546,27 +546,23 @@ export function initialState(): State {
   )
     .toISOString()
     .slice(0, 10);
-  const budgets: Budget[] = [
-    "SURVIVAL MODE",
-    "PENNY-PINCHING MODE",
-    "NORMAL MODE",
-    "COMFORTABLE MODE",
-  ].map((name) => {
-    const id = uid();
-    return {
-      id,
-      profileId: id,
-      name,
-      start,
-      end,
-      frequency: "monthly",
-      allocations: [],
-      rollover: false,
-      archived: false,
-      notes:
-        "Starting template. Enter your own allocations; no income assumptions.",
-    };
-  });
+  const budgets: Budget[] = ["Survival", "Tight", "Normal", "Comfortable"].map(
+    (name) => {
+      const id = uid();
+      return {
+        id,
+        profileId: id,
+        name,
+        start,
+        end,
+        frequency: "monthly",
+        allocations: [],
+        rollover: false,
+        archived: false,
+        notes: "",
+      };
+    },
+  );
   return {
     version: 5,
     revision: 0,

@@ -10,35 +10,35 @@
 
 The existing React/TypeScript financial ledger remains authoritative. No parallel ledger, backend, cloud database, login, analytics or AI transaction classification was introduced. Engineering Academy was not modified.
 
-| Area | Implementation |
-| --- | --- |
-| Domain | `src/notification-schema.ts`; financial schema 4 adds inbox, source mappings, approval rules and transaction provenance |
-| Migration/storage | `src/storage.ts`: v1/v2/v3 to v4; same IndexedDB version 3/object store; atomic import/approval/audit; no startup reset |
-| Financial rules | `src/notifications.ts`: strict versioned payload validation, identity/content deduplication, conflict retention, exact trusted mappings, deterministic approval and simulation |
-| Accounting | `src/engine.ts`: notification relationships and exact linked inverse validation; existing cash/transfer/receivable/liability calculations reused |
-| Inbox UI | `src/pages-notifications.tsx`, navigation in `src/App.tsx`: file import, staged-share review, filters, details/corrections, approve/reject/duplicate/conflict reconciliation, mappings/rules/simulation |
-| Offline handoff | `src/handoff.ts`, `src/sw.ts`, `vite.config.ts`: injectManifest worker, local POST interception, bounded staging and root-scoped offline precache |
-| Recovery | `src/backup.ts`, `src/pages-backup.tsx`: schema-4 complete backups include notification records/configuration/provenance; prior full backups migrate |
-| Android | `android-companion`: native Kotlin listener/UI/parsers, encrypted local queue/configuration, offline share gating, private-file fallback, queue recovery and explicit receipt workflow |
-| Tests | `tests/notifications.test.ts`, updated backup tests, `e2e/notification-fixture.ts`, expanded `e2e/deployment.spec.ts` |
-| Dependencies | Direct `workbox-precaching` / `workbox-routing` 7.4.1 declarations use already locked worker packages; app version 1.2.0 |
+| Area              | Implementation                                                                                                                                                                                          |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Domain            | `src/notification-schema.ts`; financial schema 4 adds inbox, source mappings, approval rules and transaction provenance                                                                                 |
+| Migration/storage | `src/storage.ts`: v1/v2/v3 to v4; same IndexedDB version 3/object store; atomic import/approval/audit; no startup reset                                                                                 |
+| Financial rules   | `src/notifications.ts`: strict versioned payload validation, identity/content deduplication, conflict retention, exact trusted mappings, deterministic approval and simulation                          |
+| Accounting        | `src/engine.ts`: notification relationships and exact linked inverse validation; existing cash/transfer/receivable/liability calculations reused                                                        |
+| Inbox UI          | `src/pages-notifications.tsx`, navigation in `src/App.tsx`: file import, staged-share review, filters, details/corrections, approve/reject/duplicate/conflict reconciliation, mappings/rules/simulation |
+| Offline handoff   | `src/handoff.ts`, `src/sw.ts`, `vite.config.ts`: injectManifest worker, local POST interception, bounded staging and root-scoped offline precache                                                       |
+| Recovery          | `src/backup.ts`, `src/pages-backup.tsx`: schema-4 complete backups include notification records/configuration/provenance; prior full backups migrate                                                    |
+| Android           | `android-companion`: native Kotlin listener/UI/parsers, encrypted local queue/configuration, offline share gating, private-file fallback, queue recovery and explicit receipt workflow                  |
+| Tests             | `tests/notifications.test.ts`, updated backup tests, `e2e/notification-fixture.ts`, expanded `e2e/deployment.spec.ts`                                                                                   |
+| Dependencies      | Direct `workbox-precaching` / `workbox-routing` 7.4.1 declarations use already locked worker packages; app version 1.2.0                                                                                |
 
 Audit findings and payload contract were documented in `NOTIFICATION_INTEGRATION_GUIDE.md` before implementation. Companion build/platform settings are in its README.
 
 ## Executed PWA results
 
-| Command/check | Result |
-| --- | --- |
-| `npm run format:check` | PASSED |
-| `npm run lint` | PASSED |
-| `npm run test` | **145 passed**, six files; includes all 101 previous tests plus 44 notification scenarios |
-| `npm run build` | PASSED, TypeScript + Vite + bundled custom worker |
-| `npm run test:e2e` | **20 passed**, 10 desktop + 10 Pixel 7 Chromium-emulated cases |
-| Actual offline POST navigation | PASSED; service worker intercepted multipart JSON, staged locally, reopened Inbox and permitted review/posting offline |
-| No share-body network fallback | PASSED in the isolated static-host test: server recorded zero POST requests |
-| Existing deployment/update/offline regressions | PASSED; manifest/icons/root assets/nested paths and waiting-worker update preserved IndexedDB |
-| Independent encrypted full restore | PASSED; corrupt/password/schema rejection and source/target isolation retained |
-| UI source mapping / enabled rule | PASSED; schema-3 fixture migrated, existing accounts preserved, trusted exact-sender rule posted once with versioned provenance |
+| Command/check                                  | Result                                                                                                                          |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run format:check`                         | PASSED                                                                                                                          |
+| `npm run lint`                                 | PASSED                                                                                                                          |
+| `npm run test`                                 | **145 passed**, six files; includes all 101 previous tests plus 44 notification scenarios                                       |
+| `npm run build`                                | PASSED, TypeScript + Vite + bundled custom worker                                                                               |
+| `npm run test:e2e`                             | **20 passed**, 10 desktop + 10 Pixel 7 Chromium-emulated cases                                                                  |
+| Actual offline POST navigation                 | PASSED; service worker intercepted multipart JSON, staged locally, reopened Inbox and permitted review/posting offline          |
+| No share-body network fallback                 | PASSED in the isolated static-host test: server recorded zero POST requests                                                     |
+| Existing deployment/update/offline regressions | PASSED; manifest/icons/root assets/nested paths and waiting-worker update preserved IndexedDB                                   |
+| Independent encrypted full restore             | PASSED; corrupt/password/schema rejection and source/target isolation retained                                                  |
+| UI source mapping / enabled rule               | PASSED; schema-3 fixture migrated, existing accounts preserved, trusted exact-sender rule posted once with versioned provenance |
 
 Initial browser failures were fixture issues (a synthetic form underneath fixed navigation, then strict locator selection of a nested select/hidden option). The tests were corrected to simulate normal form submission and select the intended accessible controls; application safeguards were not disabled. All final checks passed in one complete 20-case run.
 

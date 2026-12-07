@@ -99,15 +99,14 @@ export function PageHead({
   action,
 }: {
   title: string;
-  subtitle: string;
+  subtitle?: string;
   action?: ReactNode;
 }) {
   return (
     <div className="page-head">
       <div>
-        <span className="eyebrow">YOUR FINANCIAL COMMAND CENTRE</span>
         <h1>{title}</h1>
-        <p>{subtitle}</p>
+        {subtitle && <p>{subtitle}</p>}
       </div>
       {action}
     </div>
@@ -574,9 +573,7 @@ export function FormDialog({
             disabled={busy}
             onClick={() => setAdvanced(!advanced)}
           >
-            {advanced
-              ? "Hide optional details"
-              : "Optional details and linked records"}
+            {advanced ? "Fewer options" : "More options"}
           </button>
         )}
         <fieldset disabled={busy} id="dialog-fields">

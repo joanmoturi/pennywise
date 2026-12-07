@@ -299,13 +299,7 @@ export function BondLookupPanel({
               ))}
             </details>
           )}
-          <p>
-            Manual holding fields are never supplied by CBK: principal held,
-            maturity proceeds, receiving account, purchase price, acquisition
-            date and custody details. Record purchase/custody details in your
-            notes. Missing official fields are not populated. Existing schedules
-            and actual receipts will not change.
-          </p>
+          <p>Enter how much you hold yourself; the lookup doesn't know that.</p>
           {currency !== selected.currency && (
             <p role="alert">
               This workspace uses {currency}. Kenyan KES terms cannot be applied

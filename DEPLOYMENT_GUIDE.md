@@ -14,14 +14,14 @@ the hosting project were preserved. Sync remains an explicit customer opt-in,
 separate from Drive backup. Physical two-device delivery and real Drive recovery
 remain unconfirmed; release did not establish that acceptance passed.
 Use `docs/CROSS_DEVICE_SYNC_SETUP.md` for setup and
-`docs/CROSS_DEVICE_SYNC_TEST_REPORT.md` for actual evidence. Never copy real
+`docs/archive/CROSS_DEVICE_SYNC_TEST_REPORT.md` for actual evidence. Never copy real
 financial records or the intended real-data Google UID into preview: use the
 separate test account and synthetic records. A successful build or Google popup
 does not prove completed consent or real cross-device delivery.
 
 ## 1. Publish the application from your laptop
 
-Pennywise uses its own **PUBLIC** source repository `joanmoturi/pennywise`, production branch `main`; the user explicitly confirmed retaining that visibility on November 3, 2026. Public source does not publish the browser's financial database. Engineering Academy remains in its original repository. Current publishing status and verified commit are recorded in `DEPLOYMENT_REPORT.md`.
+Pennywise uses its own **PUBLIC** source repository `joanmoturi/pennywise`, production branch `main`; the user explicitly confirmed retaining that visibility on November 3, 2026. Public source does not publish the browser's financial database. Engineering Academy remains in its original repository. Current publishing status and verified commit are recorded in `docs/archive/DEPLOYMENT_REPORT.md`.
 
 ```powershell
 Set-Location C:\Users\joanmoturi\pennywise

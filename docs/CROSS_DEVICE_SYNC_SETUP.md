@@ -152,4 +152,4 @@ real public Google client ID and real approved Firebase config (or empty sync
 values) before preparing an actual release build. Do not deploy synthetic config.
 
 See [architecture and limits](CROSS_DEVICE_SYNC_ARCHITECTURE.md) and
-[test evidence / release gates](CROSS_DEVICE_SYNC_TEST_REPORT.md).
+[test evidence / release gates](archive/CROSS_DEVICE_SYNC_TEST_REPORT.md).

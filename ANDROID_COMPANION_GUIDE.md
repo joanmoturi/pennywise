@@ -2,7 +2,7 @@
 
 The separate Kotlin app under `android-companion` now receives **new SMS**, not Android notifications. Pennywise's PWA, financial schema, existing Inbox and records are retained. Nothing is pushed, deployed or published by this migration.
 
-**A debug APK has been built and installed on an isolated Android 15/API-35 emulator.** All 27 JVM tests and 13 Android instrumentation tests passed. Actual SMS reception, permission handling and the explicit native-file/PWA-receipt loop were exercised. Physical-phone installation and Android browser/PWA Sharesheet routing remain unverified. See `ANDROID_BUILD_AND_DEVICE_REPORT.md` for the final checksum and exact evidence. Do not clear existing app/browser data to troubleshoot.
+**A debug APK has been built and installed on an isolated Android 15/API-35 emulator.** All 27 JVM tests and 13 Android instrumentation tests passed. Actual SMS reception, permission handling and the explicit native-file/PWA-receipt loop were exercised. Physical-phone installation and Android browser/PWA Sharesheet routing remain unverified. See `docs/archive/ANDROID_BUILD_AND_DEVICE_REPORT.md` for the final checksum and exact evidence. Do not clear existing app/browser data to troubleshoot.
 
 ## Windows prerequisites
 
@@ -83,7 +83,7 @@ The previously used emulator may be stopped; list devices before choosing a seri
 
 ## Transfer, install and uninstall safely
 
-The APK is at `C:\Users\joanmoturi\pennywise\android-companion\app\build\outputs\apk\debug\app-debug.apk`. Compare its SHA-256 with `ANDROID_BUILD_AND_DEVICE_REPORT.md`; a later rebuild can have a different hash.
+The APK is at `C:\Users\joanmoturi\pennywise\android-companion\app\build\outputs\apk\debug\app-debug.apk`. Compare its SHA-256 with `docs/archive/ANDROID_BUILD_AND_DEVICE_REPORT.md`; a later rebuild can have a different hash.
 
 Copy this local file over USB to your trusted phone's local Downloads folder. Open it with a trusted file manager, temporarily allow that file manager to install unknown apps if Android requests it, install, then revoke that installation permission. No APK has been published. This is a debug-signed development build, not a production release.
 
@@ -114,7 +114,7 @@ Use synthetic received/sent/paybill/buy_goods examples with the `mpesa` profile 
 
 For an actual end-to-end test, use an isolated emulator/test phone and a fresh, separate local PWA browser profile with no real records. Send only synthetic SMS through emulator controls. Save the companion's local JSON, import it into that test Inbox with rule evaluation unchecked and verify zero ledger entries. Then test one narrow mapping/rule in a separate test workspace. Return the downloaded receipt only after inspecting the Inbox.
 
-Use a PWA revision containing **Transaction Inbox** and SMS metadata support; see `DEPLOYMENT_REPORT.md` for the verified production revision. Back up your records, save open forms and accept **Reload update** when an older installation offers the update. The emulator acceptance workflow used a local desktop PWA and returned the receipt file; it did not verify an installed Android PWA share target. Public deployment does not establish physical-phone/Android Sharesheet acceptance. Do not expose a development HTTP server publicly.
+Use a PWA revision containing **Transaction Inbox** and SMS metadata support; see `docs/archive/DEPLOYMENT_REPORT.md` for the verified production revision. Back up your records, save open forms and accept **Reload update** when an older installation offers the update. The emulator acceptance workflow used a local desktop PWA and returned the receipt file; it did not verify an installed Android PWA share target. Public deployment does not establish physical-phone/Android Sharesheet acceptance. Do not expose a development HTTP server publicly.
 
 For physical-phone acceptance, use a second trusted phone's normal SMS app to send fictional labelled messages to the test phone; allowlist that second phone's actual detected number, not a spoofed bank ID. Sending an SMS is not making a financial transfer. Test the same body twice (one pending candidate, duplicate counter increases), then disable that sender and send a new fictional reference (pending count unchanged). Revoke permission in Android Settings and confirm capture pauses without losing pending data. Regrant, explicitly resume and repeat with Wi-Fi/mobile data off but SMS service still available. Restart and screen-lock/unlock the test phone, then check persistence and delivery. Keep all test imports in the separate PWA test workspace; verify exact receipt confirmation and repeat-import idempotency before any financial use.
 
@@ -126,4 +126,4 @@ No background/inbox catch-up is attempted after force-stop, permission denial, p
 
 Queue capacity is 2,000 with no eviction. Export at most 100 candidates / 500,000 UTF-8 bytes per batch. **Restore pending JSON file** preserves IDs but pauses capture/disables senders and does not restore config, keys, PWA records or receipts. Raw retention is off by default, optionally 1-90 days with opportunistic cleanup; pending structured data does not silently expire.
 
-The phone does not need development tools. See `ANDROID_BUILD_AND_DEVICE_REPORT.md` for current results, `SMS_INTEGRATION_TEST_REPORT.md` for the earlier migration snapshot, and `SMS_PRIVACY_AND_SECURITY.md` before exporting.
+The phone does not need development tools. See `docs/archive/ANDROID_BUILD_AND_DEVICE_REPORT.md` for current results, `docs/archive/SMS_INTEGRATION_TEST_REPORT.md` for the earlier migration snapshot, and `SMS_PRIVACY_AND_SECURITY.md` before exporting.

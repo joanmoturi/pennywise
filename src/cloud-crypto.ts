@@ -53,6 +53,12 @@ function decode(s: string): Uint8Array<ArrayBuffer> {
 function aad(meta: Metadata): Uint8Array<ArrayBuffer> {
   return encode(JSON.stringify(metadataSchema.parse(meta)));
 }
+/** A passphrase-derived key held on this device so scheduled backups need no re-entry. */
+export interface WrappingKey {
+  key: CryptoKey;
+  salt: string;
+}
+type Secret = string | WrappingKey;
 async function derive(secret: string, salt: Uint8Array<ArrayBuffer>) {
   if (secret.length < 12)
     throw new Error("Use a passphrase of at least 12 characters");
@@ -71,16 +77,33 @@ async function derive(secret: string, salt: Uint8Array<ArrayBuffer>) {
     ["encrypt", "decrypt"],
   );
 }
+/**
+ * Derives the same key the backup envelope uses, once, as a non-extractable CryptoKey.
+ * Every backup made with it shares this salt, so the passphrase alone still restores
+ * them on a new device.
+ */
+export async function deriveWrappingKey(secret: string): Promise<WrappingKey> {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  return { key: await derive(secret, salt), salt: base64(salt) };
+}
+async function keyFor(secret: Secret, salt: Uint8Array<ArrayBuffer>) {
+  if (typeof secret === "string") return derive(secret, salt);
+  if (secret.salt !== base64(salt)) throw new Error("Different passphrase");
+  return secret.key;
+}
 async function wrap(
   raw: Uint8Array<ArrayBuffer>,
-  secret: string,
+  secret: Secret,
   metadata: Metadata,
 ): Promise<Wrapped> {
-  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const salt =
+    typeof secret === "string"
+      ? crypto.getRandomValues(new Uint8Array(16))
+      : decode(secret.salt);
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const data = await crypto.subtle.encrypt(
     { name: "AES-GCM", iv, additionalData: aad(metadata) },
-    await derive(secret, salt),
+    await keyFor(secret, salt),
     raw,
   );
   return {
@@ -89,7 +112,7 @@ async function wrap(
     data: base64(new Uint8Array(data)),
   };
 }
-async function unwrap(value: Wrapped, secret: string, metadata: Metadata) {
+async function unwrap(value: Wrapped, secret: Secret, metadata: Metadata) {
   const salt = decode(value.salt),
     iv = decode(value.iv);
   if (
@@ -101,7 +124,7 @@ async function unwrap(value: Wrapped, secret: string, metadata: Metadata) {
   return new Uint8Array(
     await crypto.subtle.decrypt(
       { name: "AES-GCM", iv, additionalData: aad(metadata) },
-      await derive(secret, salt),
+      await keyFor(secret, salt),
       decode(value.data),
     ),
   );
@@ -113,9 +136,9 @@ export function newRecoveryKey(): string {
 }
 export async function createCloudBackup(
   state: State,
-  password: string,
+  password: Secret,
   deviceId: string,
-  recovery?: string,
+  recovery?: Secret,
   context?: string,
 ): Promise<string> {
   const metadata = metadataSchema.parse({
@@ -151,7 +174,7 @@ export async function createCloudBackup(
 }
 export async function inspectCloudBackup(
   text: string,
-  secret: string,
+  secret: Secret,
   useRecovery = false,
   expectedContext?: string,
 ): Promise<BackupPreview> {

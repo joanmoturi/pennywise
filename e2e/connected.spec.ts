@@ -1,4 +1,4 @@
-import { test, expect, devices, type Page } from "@playwright/test";
+import { test, expect, devices, type Page, acceptTerms, nav } from "./test";
 import { readFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import type { State } from "../src/domain";
@@ -7,18 +7,6 @@ import { businessStats } from "../src/connected-finance";
 import { effectiveAllocations, monthlyReview } from "../src/expense-engine";
 import { baseScenario } from "../src/forms";
 
-async function nav(page: Page, name: string) {
-  await expect(page.locator(".app-shell")).toBeVisible();
-  const menu = page.getByRole("button", {
-    name: "Open navigation",
-    exact: true,
-  });
-  if (await menu.isVisible()) await menu.click();
-  await page
-    .getByRole("navigation", { name: "Main navigation", exact: true })
-    .getByRole("button", { name, exact: true })
-    .click();
-}
 async function save(page: Page, label = "Save") {
   await page
     .getByRole("dialog")
@@ -263,9 +251,6 @@ test("complete connected monthly workflow reconciles every page, offline state a
     .getByLabel("Opening balance", { exact: true })
     .fill("1000000");
   await save(page);
-  await page
-    .getByRole("button", { name: "Continue progressively", exact: true })
-    .click();
   await nav(page, "Accounts");
   await page.getByRole("button", { name: "Add account", exact: true }).click();
   await page
@@ -401,11 +386,15 @@ test("complete connected monthly workflow reconciles every page, offline state a
       .fill(category);
     await page
       .getByRole("dialog")
-      .getByLabel("Allocation", { exact: true })
+      .getByLabel("Amount", { exact: true })
       .fill(amount);
     await page
       .getByRole("dialog")
-      .getByLabel("Allocation purpose", { exact: true })
+      .getByRole("button", { name: "More options", exact: true })
+      .click();
+    await page
+      .getByRole("dialog")
+      .getByLabel("What it's for", { exact: true })
       .selectOption(purpose);
     await save(page);
   }
@@ -413,7 +402,9 @@ test("complete connected monthly workflow reconciles every page, offline state a
   await page
     .getByRole("button", { name: /Allowance: TEST November allowance/ })
     .click();
-  await page.getByRole("button", { name: "Activate", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Use this budget", exact: true })
+    .click();
   await transaction(
     page,
     "expense",
@@ -615,12 +606,13 @@ test("complete connected monthly workflow reconciles every page, offline state a
   expect((await state(page)).transactions).toEqual(final.transactions);
   await page.context().setOffline(false);
   await nav(page, "Backup Centre");
+  await page.getByText("Download or restore a file", { exact: true }).click();
   await page
-    .getByLabel("Backup passphrase", { exact: true })
+    .getByLabel("File password", { exact: true })
     .fill("TEST-only-monthly-passphrase");
   const pending = page.waitForEvent("download");
   await page
-    .getByRole("button", { name: "Download Encrypted Backup", exact: true })
+    .getByRole("button", { name: "Download a copy", exact: true })
     .click();
   if (isMobile)
     await page
@@ -629,15 +621,19 @@ test("complete connected monthly workflow reconciles every page, offline state a
   const file = await pending;
   const bytes = await readFile((await file.path())!);
   const context = await browser.newContext(isMobile ? devices["Pixel 7"] : {});
+  await acceptTerms(context);
   try {
     const fresh = await context.newPage();
     await fresh.clock.setFixedTime(new Date("2026-11-06T09:00:00Z"));
     await fresh.goto("/");
     await nav(fresh, "Backup Centre");
     await fresh
-      .getByLabel("Backup passphrase", { exact: true })
+      .getByText("Download or restore a file", { exact: true })
+      .click();
+    await fresh
+      .getByLabel("Password of the file", { exact: true })
       .fill("TEST-only-monthly-passphrase");
-    await fresh.getByLabel("Full backup file").setInputFiles({
+    await fresh.getByLabel("Backup file").setInputFiles({
       name: "connected.encrypted.json",
       mimeType: "application/json",
       buffer: bytes,
@@ -646,7 +642,7 @@ test("complete connected monthly workflow reconciles every page, offline state a
       fresh.getByRole("heading", { name: "Restore preview" }),
     ).toBeVisible();
     await fresh
-      .getByRole("button", { name: "Restore Entire Database", exact: true })
+      .getByRole("button", { name: "Restore this backup", exact: true })
       .click();
     await save(fresh, "Confirm");
     const restored = await state(fresh);
@@ -734,11 +730,12 @@ test("the running interface restores a genuine encrypted schema-4 deployment bac
   await page.clock.setFixedTime(new Date("2026-11-06T09:00:00Z"));
   await page.goto("/");
   await nav(page, "Backup Centre");
+  await page.getByText("Download or restore a file", { exact: true }).click();
   await page
-    .getByLabel("Backup passphrase", { exact: true })
+    .getByLabel("Password of the file", { exact: true })
     .fill("TEST-only-backup-passphrase");
   await page
-    .getByLabel("Full backup file")
+    .getByLabel("Backup file")
     .setInputFiles(
       join(
         process.cwd(),
@@ -751,7 +748,7 @@ test("the running interface restores a genuine encrypted schema-4 deployment bac
     page.getByRole("heading", { name: "Restore preview" }),
   ).toBeVisible();
   await page
-    .getByRole("button", { name: "Restore Entire Database", exact: true })
+    .getByRole("button", { name: "Restore this backup", exact: true })
     .click();
   await save(page, "Confirm");
   const restored = await state(page);

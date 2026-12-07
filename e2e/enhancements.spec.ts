@@ -1,17 +1,5 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page, nav } from "./test";
 
-async function nav(page: Page, name: string) {
-  await expect(page.locator(".app-shell")).toBeVisible();
-  const menu = page.getByRole("button", {
-    name: "Open navigation",
-    exact: true,
-  });
-  if (await menu.isVisible()) await menu.click();
-  await page
-    .getByRole("navigation", { name: "Main navigation", exact: true })
-    .getByRole("button", { name, exact: true })
-    .click();
-}
 async function stored(page: Page) {
   return page.evaluate(async () => {
     const request = indexedDB.open("pennywise-connected-v5");
@@ -138,34 +126,19 @@ test("cloud setup is optional and ordinary local backup remains available withou
 }, testInfo) => {
   const before = await stored(page);
   await nav(page, "Backup Centre");
+  await page.getByText("Download or restore a file", { exact: true }).click();
   await expect(
-    page.getByRole("heading", { name: "Account and Backup", exact: true }),
+    page.getByRole("heading", { name: "Google Drive backup", exact: true }),
   ).toBeVisible();
-  const enable = page.getByRole("button", {
-    name: "Enable Google Drive Backup",
-    exact: true,
-  });
-  if (testInfo.config.metadata.googleConfigured) {
-    await expect(enable).toBeEnabled();
+  if (testInfo.config.metadata.googleConfigured)
     await expect(
-      page.getByText(/Google Drive backup is not available yet/),
-    ).toHaveCount(0);
-  } else {
-    await expect(enable).toBeDisabled();
-    await expect(
-      page.getByText(/Google Drive backup is not available yet/),
-    ).toBeVisible();
-    await page
-      .getByRole("region", { name: "Backup health", exact: true })
-      .getByRole("button", { name: "Create a manual backup", exact: true })
-      .click();
-    await expect(page.locator("#backup-download")).toBeFocused();
-  }
+      page.getByRole("button", { name: "Connect Google Drive", exact: true }),
+    ).toBeEnabled();
+  else await expect(page.getByText(/Not available yet/)).toBeVisible();
   await expect(page.getByText(/VITE_GOOGLE_CLIENT_ID/)).toHaveCount(0);
   const download = page.waitForEvent("download");
   await page
-    .getByRole("button", { name: "Download Full Backup", exact: true })
-    .first()
+    .getByRole("button", { name: "Download a copy", exact: true })
     .click();
   expect((await download).suggestedFilename()).toMatch(/Pennywise-Full-Backup/);
   const after = await stored(page);
@@ -173,9 +146,13 @@ test("cloud setup is optional and ordinary local backup remains available withou
     before.filter((record) => record.collection !== "audit"),
   );
 });
-test("saved Drive preference survives reload and can be disabled without Google authorization", async ({
+test("an existing Drive backup setup survives the update: same account, daily, passphrase once", async ({
   page,
 }, testInfo) => {
+  test.skip(
+    !testInfo.config.metadata.googleConfigured,
+    "OAuth is intentionally disabled in this build",
+  );
   const before = await stored(page);
   await page.evaluate(async () => {
     const request = indexedDB.open("pennywise-reference-and-backup", 1);
@@ -191,7 +168,7 @@ test("saved Drive preference survives reload and can be disabled without Google 
         transaction.objectStore("metadata").put(
           {
             deviceId: crypto.randomUUID(),
-            owner: "synthetic-owner",
+            owner: "synthetic-google-owner",
             enabled: true,
             retention: 10,
           },
@@ -206,25 +183,18 @@ test("saved Drive preference survives reload and can be disabled without Google 
   });
   await page.reload();
   await nav(page, "Backup Centre");
+  // The linked account is kept; this device only needs the passphrase once.
   await expect(
-    page.getByText(/Google Drive backup is enabled on this device/),
+    page.getByLabel("Backup password", { exact: true }),
   ).toBeVisible();
-  const automatic = page.getByRole("checkbox", {
-    name: "Automatic backups while the application is active",
-  });
-  await expect(automatic).toBeChecked();
-  await expect(automatic).toBeEnabled();
-  const reconnect = page.getByRole("button", {
-    name: "Reconnect Google Drive",
-    exact: true,
-  });
-  if (testInfo.config.metadata.googleConfigured)
-    await expect(reconnect).toBeEnabled();
-  else await expect(reconnect).toBeDisabled();
-  await automatic.uncheck();
-  await expect(page.getByText("Google Drive backup is off.")).toBeVisible();
-  await page.reload();
-  await nav(page, "Backup Centre");
-  await expect(automatic).not.toBeChecked();
+  await expect(
+    page.getByRole("button", { name: "Connect Google Drive", exact: true }),
+  ).toHaveCount(0);
+  await nav(page, "Overview");
+  await expect(
+    page
+      .getByRole("region", { name: "Backup", exact: true })
+      .getByText("Passphrase needed", { exact: true }),
+  ).toBeVisible();
   expect(await stored(page)).toEqual(before);
 });

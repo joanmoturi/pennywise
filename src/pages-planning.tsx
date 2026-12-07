@@ -86,8 +86,15 @@ export function OverviewPage() {
   return (
     <>
       <PageHead
-        title="A clearer picture. A calmer plan."
-        subtitle={`Your money, with every commitment accounted for. ${today()} / Nairobi`}
+        title="Overview"
+        subtitle={new Date(`${today()}T12:00:00`).toLocaleDateString(
+          undefined,
+          {
+            weekday: "long",
+            day: "numeric",
+            month: "long",
+          },
+        )}
         action={
           <Button secondary onClick={() => app.navigate("accounts")}>
             Manage accounts
@@ -126,10 +133,7 @@ export function OverviewPage() {
         <div>
           <span className="eyebrow">AVAILABLE AFTER COMMITMENTS</span>
           <div className="hero-amount">{fmt(totals.available)}</div>
-          <p>
-            Cash in your accounts, minus protected money and everything you owe.
-            Expected payments are not included.
-          </p>
+          <p>Cash you can use now, after what you owe and set aside.</p>
           <Badge>{b.name}</Badge>
         </div>
         <div className="hero-aside">
@@ -146,9 +150,8 @@ export function OverviewPage() {
         <h2>Your daily overview</h2>
         {totals.available < 0 && (
           <p className="notice warning">
-            <strong>Protect the essentials.</strong> Your recorded commitments
-            exceed available liquid cash. Review your bills and budget before
-            spending.
+            <strong>Protect the essentials.</strong> Your bills are more than
+            your available cash.
           </p>
         )}
         <div className="grid two">
@@ -160,7 +163,6 @@ export function OverviewPage() {
             <p className="daily-amount">{fmt(budget.remaining)}</p>
             <p>
               {fmt(budget.actual)} spent of {fmt(budget.planned)} planned.
-              Budget remaining is a plan, not extra cash.
             </p>
             <Progress value={budget.actual} total={budget.planned} />
             <Button secondary onClick={() => app.navigate("budgets")}>
@@ -172,8 +174,8 @@ export function OverviewPage() {
             <p className="daily-amount">{daily.reviewCount}</p>
             <p>
               {daily.reviewCount
-                ? "Imported items need approval or correction. They are not confirmed ledger entries."
-                : "No imported transactions need your review."}
+                ? "Check these before they're added."
+                : "Nothing to review."}
             </p>
             <Button secondary onClick={() => app.navigate("inbox")}>
               Review transaction inbox
@@ -189,13 +191,7 @@ export function OverviewPage() {
               {daily.commitments.length} to review
             </Badge>
           </div>
-          <p>
-            Unpaid recorded items due through{" "}
-            {new Date(Date.parse(today()) + 7 * 86400000)
-              .toISOString()
-              .slice(0, 10)}
-            , including overdue items. Reviewing does not record a payment.
-          </p>
+          <p>Due in the next 7 days, plus anything overdue.</p>
           {daily.commitments.length ? (
             <ul className="daily-commitments">
               {daily.commitments.slice(0, 4).map((item) => (
@@ -223,10 +219,7 @@ export function OverviewPage() {
               ))}
             </ul>
           ) : (
-            <p>
-              No unpaid recorded bills are due in this window. This does not
-              include bills you have not entered.
-            </p>
+            <p>No bills due in this period.</p>
           )}
           {daily.commitments.length > 4 && (
             <p>
@@ -241,10 +234,6 @@ export function OverviewPage() {
       </section>
       <details className="overview-details">
         <summary>Financial details & reports</summary>
-        <p>
-          Your existing asset, business, savings and forecasting views remain
-          below. Forecasts are not spendable cash.
-        </p>
         <div className="metrics">
           <Metric
             label="Liquid cash"
@@ -320,10 +309,7 @@ export function OverviewPage() {
                 </p>
               );
             })}
-            <p>
-              Personal net position excludes full business-owned balances.
-              Indicative ownership shares are not spendable personal cash.
-            </p>
+            <p>Business money isn't counted as your personal cash.</p>
           </Card>
         )}
         <div className="metrics">
@@ -449,8 +435,7 @@ export function OverviewPage() {
               </dd>
             </dl>
             <p className="notice">
-              Expected receipts are not available money. Forecasts are
-              assumptions, not guarantees.
+              Forecasts are estimates, not money you have.
             </p>
           </Card>
         </div>
@@ -519,10 +504,7 @@ export function DecisionPanel() {
       <div className="card-head">
         <div>
           <h3>Before you spend</h3>
-          <p>
-            Offline, deterministic decision support. No financial data is sent
-            to an AI service.
-          </p>
+          <p>Works offline. Nothing is sent to AI.</p>
         </div>
         <Button
           secondary
@@ -558,10 +540,7 @@ export function DecisionPanel() {
         </div>
       </div>
       <small>
-        Available cash less essential commitments (per category, the larger of
-        known bills or remaining essential budget), capped by the remaining
-        discretionary budget, divided over {allowance.days} days. No budget
-        means no assumed discretionary allowance.
+        Spare cash after essentials, spread over {allowance.days} days.
       </small>
       {result && (
         <div className="notice">
@@ -618,7 +597,7 @@ export function ForecastPage() {
     <>
       <PageHead
         title="Plan beyond this month"
-        subtitle="Live cash, explicit commitments and scenario-only assumptions remain separate."
+        subtitle="See what's coming up."
         action={<Button onClick={configure}>Adjust assumptions</Button>}
       />
       <AllowanceWorkspace />
@@ -688,13 +667,7 @@ export function ForecastPage() {
           },
         ]}
       />
-      <p className="notice">
-        Starting cash excludes all liabilities, restrictions and reserves.
-        Budget spending is prorated over 30-day planning months; separately
-        listed bills in a budgeted category are not charged twice. Delayed
-        events are excluded until rescheduled. Scenario-only one-off income,
-        expenses and salary affect all three lines, not your live ledger.
-      </p>
+      <p className="notice">Forecasts don't change your real balances.</p>
       <Card>
         <h3>Exact projected balances</h3>
         <Table headers={["Date", "Conservative", "Expected", "Optimistic"]}>
@@ -718,11 +691,7 @@ export function ForecastPage() {
           </AddButton>
         </div>
         {!s.scenarios.length ? (
-          <p>
-            Try no employment, a new salary, delayed coupons, an emergency cost
-            or a 20% spending reduction. Saved scenarios never mutate actual
-            balances.
-          </p>
+          <p>Try “what if” changes. Your real balances don't change.</p>
         ) : (
           <Table
             headers={[
@@ -791,7 +760,7 @@ export function WindfallsPage() {
     <>
       <PageHead
         title="Make a windfall work harder"
-        subtitle="Choose an actual receipt, preview your waterfall, then explicitly confirm the real allocations."
+        subtitle="Split money you received."
         action={
           <AddButton onClick={() => editRecord(app, "rules")}>
             Add allocation rule
@@ -800,16 +769,10 @@ export function WindfallsPage() {
       />
       <Card>
         <h3>Your allocation waterfall</h3>
-        <p>
-          Rules run in displayed order. Liabilities and necessities cap at their
-          outstanding amount; reserves cap at their targets. Percentage rounding
-          uses integer minor units.
-        </p>
+        <p>Rules run from top to bottom.</p>
         {!s.rules.length ? (
           <Empty title="Set your priorities">
-            Start with business repayments, immediate essentials and emergency
-            reserves. Discretionary allocations become protected envelopes, not
-            fake expenses.
+            Start with debts, essentials and emergency savings.
           </Empty>
         ) : (
           <Table headers={["Priority", "Rule", "Target", "Value", "Actions"]}>
@@ -875,10 +838,7 @@ export function WindfallsPage() {
           </select>
         </label>
         {!receipts.length && (
-          <p>
-            Record an actual income, gift, asset sale or loan recovery first.
-            Borrowed funds cannot be allocated as a windfall.
-          </p>
+          <p>Record the money you received first, then split it here.</p>
         )}
         {error && (
           <div className="error" role="alert">
@@ -917,10 +877,8 @@ export function WindfallsPage() {
               Confirm allocations
             </Button>
             <p className="notice">
-              This is a recordkeeping workflow, not a bank action. Cash is never
-              automatically transferred or invested. Confirm only after making
-              the actual payments. Undo the full allocation from Transactions if
-              entered in error.
+              This only records your plan. Move the money yourself, then
+              confirm.
             </p>
           </>
         )}

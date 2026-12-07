@@ -22,7 +22,7 @@ manual exports and Google Drive backups remain independent and usable.
 
 See [setup](docs/CROSS_DEVICE_SYNC_SETUP.md),
 [architecture, privacy and limitations](docs/CROSS_DEVICE_SYNC_ARCHITECTURE.md)
-and [actual test evidence](docs/CROSS_DEVICE_SYNC_TEST_REPORT.md).
+and [actual test evidence](docs/archive/CROSS_DEVICE_SYNC_TEST_REPORT.md).
 
 New workspaces use a midnight-navy and warm-gold theme. Existing saved preferences are preserved; select **Settings > Theme > Dark** for the premium dark palette, or Light for its warm ivory counterpart.
 
@@ -36,7 +36,7 @@ verified Drive snapshot and a clear next action without connecting to Google
 just to display status. Financial calculations and storage formats are unchanged.
 
 See [the feature guide](docs/BACKUP_HEALTH_AND_DAILY_OVERVIEW.md),
-[actual usability test results](docs/USABILITY_TEST_REPORT.md) and
+[actual usability test results](docs/archive/USABILITY_TEST_REPORT.md) and
 [the complete documentation index](docs/README.md).
 These changes are included in the November 16 production release on `main`.
 
@@ -46,7 +46,7 @@ Pennywise retains its financial modules, ledger rules, Transaction Inbox,
 full-backup format and existing production address. Changes include targeted
 local record writes, guarded saves with retained inputs on failure, grouped
 navigation, direct account access, simpler forms and paginated transactions.
-See `docs\KICHELLA_RELEASE_READINESS_REPORT.md` for checks and limitations.
+See `docs\docs/archive/KICHELLA_RELEASE_READINESS_REPORT.md` for checks and limitations.
 
 The Kichella-branded version is preserved on the GitHub branch
 `kichella/stabilisation`. `main` and the existing deployment use the Pennywise
@@ -138,7 +138,7 @@ real-provider acceptance remain outside this local-only update.
 
 Transaction Inbox imports local companion JSON files, stages offline shares, reviews ambiguous candidates and evaluates explicitly configured deterministic rules. The separate Kotlin application under `android-companion` receives only new SMS broadcasts from explicitly enabled senders, using `RECEIVE_SMS`; it does not request `READ_SMS` or notification access. The PWA does not read SMS. The companion introduces no historical inbox scan or cloud synchronization; optional workspace sync is a separate PWA feature.
 
-Start with `ANDROID_COMPANION_GUIDE.md`, `SMS_INTEGRATION_GUIDE.md` and `APPROVAL_RULES_GUIDE.md`. Parser fixtures are synthetic, not certified real-bank formats. A local debug APK has been built: 27 JVM tests, 13 API-35 emulator instrumentation tests and the explicit native-file/local-PWA/receipt workflow passed. See `ANDROID_BUILD_AND_DEVICE_REPORT.md` for its path, checksum, installation steps and remaining physical-phone/Android Sharesheet limitations, and `SMS_PRIVACY_AND_SECURITY.md` before exporting. Production is updated through the existing Cloudflare Pages Git integration; `DEPLOYMENT_REPORT.md` records the verified web revision. The Android APK is not published.
+Start with `ANDROID_COMPANION_GUIDE.md`, `SMS_INTEGRATION_GUIDE.md` and `APPROVAL_RULES_GUIDE.md`. Parser fixtures are synthetic, not certified real-bank formats. A local debug APK has been built: 27 JVM tests, 13 API-35 emulator instrumentation tests and the explicit native-file/local-PWA/receipt workflow passed. See `docs/archive/ANDROID_BUILD_AND_DEVICE_REPORT.md` for its path, checksum, installation steps and remaining physical-phone/Android Sharesheet limitations, and `SMS_PRIVACY_AND_SECURITY.md` before exporting. Production is updated through the existing Cloudflare Pages Git integration; `docs/archive/DEPLOYMENT_REPORT.md` records the verified web revision. The Android APK is not published.
 
 ## Run locally
 
@@ -165,11 +165,11 @@ Open the printed localhost URL once online and wait for the **Offline ready** no
 
 ### Optional encrypted backup and official bond lookup
 
-**Backup Centre > Account and Backup** adds Google-only sign-in and separately
-authorized, client-encrypted Drive snapshots. External OAuth setup is required;
-see `docs/GOOGLE_DRIVE_SETUP.md`. No credentials are supplied or committed.
-Automatic backups run only while the app can execute, with unlocked encryption
-and valid Drive permission. This is not live multi-device synchronization.
+**Backup Centre > Google Drive backup** keeps client-encrypted snapshots in the
+user's Drive on an Off/Daily/Weekly/Monthly schedule, run while the app is open.
+External OAuth setup is required; see `docs/GOOGLE_DRIVE_SETUP.md`. No
+credentials are supplied or committed. Behaviour: `docs/AUTOMATIC_BACKUP_BEHAVIOUR.md`.
+This is not live multi-device synchronization.
 Existing local/manual backup workflows require neither sign-in nor configuration.
 
 **Bonds > Add/Edit > Find Bond Details** optionally retrieves public CBK issue
@@ -345,7 +345,7 @@ npm run build
 
 Deploy **the contents of `dist`** to the root of a dedicated HTTPS static-host origin so its root-scoped service worker does not interfere with Engineering Academy. Asset and manifest paths are root-absolute, including when a nested URL is refreshed. Subdirectory hosting requires deliberately changing the build base and PWA scope; do not copy this root deployment under Engineering Academy.
 
-For exact GitHub-connected Cloudflare Pages settings, see `DEPLOYMENT_GUIDE.md`. Current publishing/live-verification status is in `DEPLOYMENT_REPORT.md`. Phone-only installation is covered by `ANDROID_INSTALLATION_GUIDE.md`, with extended backup instructions in `PWA_INSTALLATION_GUIDE.md`; earlier readiness evidence is retained in `DEPLOYMENT_READINESS_REPORT.md`.
+For exact GitHub-connected Cloudflare Pages settings, see `DEPLOYMENT_GUIDE.md`. Current publishing/live-verification status is in `docs/archive/DEPLOYMENT_REPORT.md`. Phone-only installation is covered by `ANDROID_INSTALLATION_GUIDE.md`, with extended backup instructions in `PWA_INSTALLATION_GUIDE.md`; earlier readiness evidence is retained in `docs/archive/DEPLOYMENT_READINESS_REPORT.md`.
 
 Recommended host headers:
 
@@ -386,11 +386,11 @@ Playwright uses its own production preview port 4179 and closes it when finished
 
 Tests cover exact arithmetic, financial distinctions, schedules, recurring adjustments, prepaid coverage and recognition, savings/rollover, scenario isolation, CSV import, portable encryption, schema migration, full cross-database restoration, transaction interruption rollback, attachment preservation, actual UI persistence, desktop/mobile workflows and offline reload/write/edit.
 
-See `IMPLEMENTATION_REPORT.md` for executed results and limitations.
+See `docs/archive/IMPLEMENTATION_REPORT.md` for executed results and limitations.
 
 ## Security and known limitations
 
-The production dependency audit reports zero vulnerabilities. The full development-tool audit still reports 19 advisory entries (2 low, 17 moderate), documented in `IMPLEMENTATION_REPORT.md`; a compatible fix was attempted without unsafe or incompatible forced downgrades.
+The production dependency audit reports zero vulnerabilities. The full development-tool audit still reports 19 advisory entries (2 low, 17 moderate), documented in `docs/archive/IMPLEMENTATION_REPORT.md`; a compatible fix was attempted without unsafe or incompatible forced downgrades.
 
 - No direct bank API integration, server, multi-device synchronization, notification listener, analytics or external AI. The optional native companion receives new SMS from enabled senders; real-provider parsing remains unverified. Android installer/device policy can prevent the restricted SMS permission from being granted.
 - IndexedDB is **not app-encrypted at rest**. Device encryption, browser profile protection and private backups remain necessary. Financial records/receipts are not written to application logs.

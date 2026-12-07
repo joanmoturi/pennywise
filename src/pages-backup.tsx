@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Download, ShieldCheck } from "lucide-react";
+import { Download } from "lucide-react";
 import { useApp } from "./context";
 import { today } from "./domain";
 import {
@@ -10,16 +10,16 @@ import {
   type BackupPreview,
 } from "./backup";
 import { download } from "./storage";
-import { backupReminder } from "./expense-engine";
 import { csvCell, transactionsCsv } from "./import";
-import { reports } from "./reports";
 import { monthlyReview } from "./expense-engine";
 import { outstanding } from "./engine";
 import { decimal } from "./money";
-import { PageHead, Card, Button, Badge, Table, errorMessage } from "./ui";
-import { CloudBackupPanel } from "./cloud-backup-ui";
-import { BackupHealthCard } from "./backup-health-ui";
+import { PageHead, Card, Button, errorMessage } from "./ui";
+import { DriveBackupPanel } from "./cloud-backup-ui";
+import { backupTime } from "./backup-health";
 import { WorkspaceSyncPanel } from "./workspace-sync-ui";
+import { SYNC_CONFIGURED } from "./sync-config";
+import { GOOGLE_CLIENT_ID } from "./drive-backup";
 
 export function backupFilename(safety = false): string {
   return `Pennywise-${safety ? "SAFETY-" : "Full-Backup-"}${new Date().toISOString().replace(/[:.]/g, "-")}.json`;
@@ -28,10 +28,10 @@ export function BackupCentre() {
   const app = useApp();
   const s = app.state;
   const [password, setPassword] = useState("");
+  const [restorePassword, setRestorePassword] = useState("");
   const [preview, setPreview] = useState<BackupPreview>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const reasons = backupReminder(s);
   async function save(encrypted = false) {
     setBusy(true);
     setError("");
@@ -52,9 +52,7 @@ export function BackupCentre() {
         s.settings.lastBackupTransactionCount = s.transactions.length;
         s.settings.lastBackupAppVersion = APP_VERSION;
       });
-      app.notify(
-        "Full backup download initiated. Verify the file exists and keep it off this device.",
-      );
+      app.notify("Copy downloaded. Move it somewhere other than this device.");
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -67,8 +65,8 @@ export function BackupCentre() {
     setPreview(undefined);
     try {
       if (file.size > 50_000_000) throw new Error("Backup limit is 50 MB");
-      setPreview(await inspectBackup(await file.text(), password));
-      setPassword("");
+      setPreview(await inspectBackup(await file.text(), restorePassword));
+      setRestorePassword("");
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -78,8 +76,8 @@ export function BackupCentre() {
   function restore() {
     if (!preview) return;
     app.confirm(
-      "Replace the entire database with this backup?",
-      "A safety backup of your current data will be downloaded first and retained transactionally on this device. Keep the downloaded file. All restored records are validated and saved atomically; failure leaves your current database unchanged.",
+      "Replace your data with this backup?",
+      "Everything on this device is replaced. A copy of your current data downloads first, just in case.",
       async () => {
         const current = await app.repo.read();
         download(backupFilename(true), await fullBackup(current));
@@ -161,240 +159,140 @@ export function BackupCentre() {
   }
   return (
     <>
-      <PageHead
-        title="Backup Centre"
-        subtitle="A portable copy of your entire financial workspace, not just the current dashboard."
-        action={
-          <Button
-            id="backup-download"
-            disabled={busy}
-            onClick={() => void save()}
-          >
-            <Download size={17} />
-            Download Full Backup
-          </Button>
-        }
-      />
-      <BackupHealthCard inBackupCentre />
-      <WorkspaceSyncPanel />
-      <CloudBackupPanel />
-      <Card>
-        <div className="card-head">
-          <h3>
-            <ShieldCheck size={19} />
-            Backup status
-          </h3>
-          <Badge warning={reasons.length > 0}>
-            {reasons.length ? "Backup recommended" : "Recent export initiated"}
-          </Badge>
-        </div>
-        <p>
-          Last full backup export initiated:{" "}
-          {s.settings.lastBackupAt || "Never"}. Verify downloads yourself;
-          browsers cannot prove that a file was saved safely. App version{" "}
-          {APP_VERSION} / financial schema v{s.version}.
-        </p>
-        {reasons.map((reason) => (
-          <p key={reason} className="notice warning">
-            {reason}
-          </p>
-        ))}
-        <p>
-          Backups preserve accounts, transactions, receipts, income histories,
-          all budgets and review snapshots, savings decisions, recurring
-          definitions and occurrences, occasional plans, prepaids, bonds and
-          coupons, liabilities, receivables, reserves, windfalls, scenarios,
-          settings, IDs and relationships. Transaction Inbox records, approval
-          rules, source mappings and import identities are included. The Android
-          companion's separate queue and unimported local shares are not
-          included.
-        </p>
-        <p>
-          Business ownership, account classification, distributions, budget
-          funding history and linked allowance plans are included in schema 5.
-          Older backups restore without guessed classifications. A schema-5
-          backup requires this version or newer; do not restore it into the
-          deployed schema-4 app.
-        </p>
-        <p>
-          Reminders run when the app is opened or data changes. There are no
-          claimed unattended background backups. Move a downloaded backup to a
-          separate device or private storage; IndexedDB alone cannot survive
-          clearing site data or device loss.
-        </p>
-        <p className="notice">
-          This release copies your existing records into separate storage and
-          leaves the previous version's database untouched. A rollback reopens
-          that earlier workspace, not entries made after this update. Export a
-          full backup before switching versions. Changes made in the two
-          versions are not automatically merged.
-        </p>
-      </Card>
-      <div className="grid two">
-        <Card>
-          <h3>Portable full backup</h3>
-          <label>
-            Optional encryption passphrase (12+ characters)
-            <input
-              aria-label="Backup passphrase"
-              type="password"
-              autoComplete="new-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
-          </label>
-          <div className="actions">
-            <Button disabled={busy} onClick={() => void save()}>
-              Download Full Backup
-            </Button>
-            <Button secondary disabled={busy} onClick={() => void save(true)}>
-              Download Encrypted Backup
-            </Button>
-          </div>
-          <p>
-            Unencrypted JSON contains sensitive financial records and Base64
-            receipts. Encrypted backups use PBKDF2-SHA-256 (600,000 iterations),
-            a fresh salt and AES-256-GCM with a fresh IV. No passwords are
-            stored. Losing the password may make the backup unrecoverable.
-          </p>
-          <small>
-            Full backup envelopes include schema/app versions, timestamp and a
-            SHA-256 digest over canonical metadata and data. The digest detects
-            corruption, not malicious alteration by someone who can recompute
-            it. Encrypted files additionally provide authenticated encryption.
-          </small>
-        </Card>
-        <Card>
-          <h3>Restore on this or another device</h3>
-          <label>
-            Full backup file
-            <input
-              aria-label="Full backup file"
-              type="file"
-              accept=".json,application/json"
-              disabled={busy}
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (file) void load(file);
-                e.target.value = "";
-              }}
-            />
-          </label>
-          <p>
-            For encrypted files, enter the passphrase before choosing the file.
-            Compatible schema 1-4 backups can be migrated. Legacy raw files lack
-            integrity metadata and are explicitly labeled.
-          </p>
-          {error && (
-            <div className="error" role="alert">
-              {error}
+      <PageHead title="Backup Centre" />
+      <DriveBackupPanel />
+      {SYNC_CONFIGURED && <WorkspaceSyncPanel />}
+      <details className="card" open={!GOOGLE_CLIENT_ID || undefined}>
+        <summary>Download or restore a file</summary>
+        <div className="grid two">
+          <Card>
+            <h3>Download a copy</h3>
+            <label>
+              File password
+              <input
+                aria-label="File password"
+                type="password"
+                autoComplete="new-password"
+                placeholder="Optional"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+            </label>
+            <div className="actions">
+              <Button
+                id="backup-download"
+                disabled={busy}
+                onClick={() => void save(Boolean(password))}
+              >
+                <Download size={17} />
+                Download a copy
+              </Button>
             </div>
+            <small className="muted">
+              {s.settings.lastBackupAt
+                ? `Last downloaded ${backupTime(s.settings.lastBackupAt)}.`
+                : "Never downloaded."}{" "}
+              Add a password to protect the file.
+            </small>
+          </Card>
+          <Card>
+            <h3>Restore from a file</h3>
+            <label>
+              Password of the file
+              <input
+                aria-label="Password of the file"
+                type="password"
+                autoComplete="current-password"
+                placeholder="Only if the file has one"
+                value={restorePassword}
+                onChange={(e) => setRestorePassword(e.target.value)}
+              />
+            </label>
+            <label>
+              Backup file
+              <input
+                aria-label="Backup file"
+                type="file"
+                accept=".json,application/json"
+                disabled={busy}
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) void load(file);
+                  e.target.value = "";
+                }}
+              />
+            </label>
+            {error && (
+              <div className="error" role="alert">
+                {error}
+              </div>
+            )}
+            {preview && (
+              <div className="notice">
+                <h4>Restore preview</h4>
+                <p>
+                  <strong>
+                    {preview.state.settings.demo ? "Demo data" : "Backup"} from{" "}
+                    {Number.isFinite(Date.parse(preview.createdAt))
+                      ? backupTime(preview.createdAt)
+                      : preview.createdAt}
+                  </strong>
+                  : {preview.state.accounts.length} accounts,{" "}
+                  {preview.state.transactions.length} transactions,{" "}
+                  {preview.state.budgets.length} budgets.
+                  {!preview.integrityVerified &&
+                    " Older file, not checksum-verified."}
+                </p>
+                <div className="actions">
+                  <Button onClick={restore}>Restore this backup</Button>
+                  <Button secondary onClick={() => setPreview(undefined)}>
+                    Cancel
+                  </Button>
+                </div>
+              </div>
+            )}
+            <Button
+              secondary
+              onClick={() => {
+                void (async () => {
+                  try {
+                    const safety = await app.repo.safetyBackup();
+                    if (!safety)
+                      throw new Error("No safety copy on this device yet.");
+                    setPreview({
+                      state: safety,
+                      createdAt: "before your last restore",
+                      appVersion: APP_VERSION,
+                      integrityVerified: true,
+                    });
+                  } catch (e) {
+                    setError(errorMessage(e));
+                  }
+                })();
+              }}
+            >
+              Undo last restore
+            </Button>
+          </Card>
+        </div>
+      </details>
+      <details className="card">
+        <summary>Spreadsheets and reminders</summary>
+        <div className="actions">
+          {["transactions", "income", "expenses", "budgets", "liabilities"].map(
+            (kind) => (
+              <Button secondary key={kind} onClick={() => exportCsv(kind)}>
+                Export {kind} CSV
+              </Button>
+            ),
           )}
-          {preview && (
-            <>
-              <h4>Restore preview</h4>
-              <p>
-                Backup date: {preview.createdAt}
-                <br />
-                Application: {preview.appVersion}
-                <br />
-                Integrity:{" "}
-                {preview.integrityVerified
-                  ? "verified"
-                  : "legacy / unavailable"}
-              </p>
-              <Table headers={["Record type", "Count"]}>
-                {[
-                  ["Accounts", preview.state.accounts.length],
-                  [
-                    "Transactions / income history",
-                    preview.state.transactions.length,
-                  ],
-                  ["Budget profiles and periods", preview.state.budgets.length],
-                  ["Businesses", preview.state.businesses.length],
-                  [
-                    "Budget funding changes",
-                    preview.state.budgetChanges.length,
-                  ],
-                  ["Allowance plans", preview.state.allowances.length],
-                  [
-                    "Notification inbox",
-                    preview.state.notifications.inbox.length,
-                  ],
-                  [
-                    "Notification approval rules",
-                    preview.state.notifications.rules.length,
-                  ],
-                  [
-                    "Notification source mappings",
-                    preview.state.notifications.sources.length,
-                  ],
-                  ["Income sources", preview.state.incomes.length],
-                  ["Recurring definitions", preview.state.recurring.length],
-                  ["Generated occurrences", preview.state.occurrences.length],
-                  ["Bonds", preview.state.bonds.length],
-                  ["Liabilities", preview.state.liabilities.length],
-                  [
-                    "Other financial records",
-                    preview.state.receivables.length +
-                      preview.state.reserves.length +
-                      preview.state.prepaids.length +
-                      preview.state.occasional.length +
-                      preview.state.captures.length +
-                      preview.state.reviews.length +
-                      preview.state.events.length +
-                      preview.state.rules.length +
-                      preview.state.scenarios.length,
-                  ],
-                  [
-                    "Stored receipts",
-                    preview.state.transactions.filter((t) => t.receipt).length,
-                  ],
-                ].map(([label, count]) => (
-                  <tr key={label}>
-                    <td>{label}</td>
-                    <td>{count}</td>
-                  </tr>
-                ))}
-              </Table>
-              <p>
-                {preview.state.settings.demo
-                  ? "DEMONSTRATION DATA"
-                  : "Personal financial records"}{" "}
-                / currency {preview.state.settings.currency}
-              </p>
-              <Button onClick={restore}>Restore Entire Database</Button>
-            </>
-          )}
-          <Button
-            secondary
-            onClick={() => {
-              void (async () => {
-                try {
-                  const safety = await app.repo.safetyBackup();
-                  if (!safety)
-                    throw new Error("No local safety snapshot exists yet");
-                  setPreview({
-                    state: safety,
-                    createdAt: "Local pre-destructive safety snapshot",
-                    appVersion: APP_VERSION,
-                    integrityVerified: false,
-                  });
-                } catch (e) {
-                  setError(errorMessage(e));
-                }
-              })();
-            }}
-          >
-            Preview local safety snapshot
-          </Button>
-        </Card>
-      </div>
-      <Card>
-        <h3>Reminder preferences</h3>
+        </div>
+        <small className="muted">
+          For spreadsheets only. CSV files can't be restored.
+        </small>
         <div className="form-grid">
           <label>
-            Days without a full backup
+            Remind me after this many days
             <input
               type="number"
               min={1}
@@ -410,7 +308,7 @@ export function BackupCentre() {
             />
           </label>
           <label>
-            New ledger entries before reminder
+            Or after this many new entries
             <input
               type="number"
               min={1}
@@ -426,27 +324,7 @@ export function BackupCentre() {
             />
           </label>
         </div>
-      </Card>
-      <Card>
-        <h3>CSV reporting exports / not restorable backups</h3>
-        <div className="actions">
-          {["transactions", "income", "expenses", "budgets", "liabilities"].map(
-            (kind) => (
-              <Button secondary key={kind} onClick={() => exportCsv(kind)}>
-                Export {kind} CSV
-              </Button>
-            ),
-          )}
-        </div>
-        <p>
-          CSV is for reporting and manual statement workflows. Only full JSON or
-          encrypted JSON can restore the entire application.
-        </p>
-        <small>
-          Actual report rows:{" "}
-          {reports(s, "0001-01-01", today()).transactions.length}
-        </small>
-      </Card>
+      </details>
     </>
   );
 }

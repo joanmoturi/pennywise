@@ -196,11 +196,15 @@ export function recordFields(s: State, kind: Collection): Field[] {
   if (kind === "budgets")
     return [
       common[0],
-      f("start", "Effective start", "date"),
-      f("end", "Period end", "date"),
-      f("frequency", "Budget period", "select", {
-        options: options(["weekly", "monthly", "custom"]),
+      f("frequency", "Repeats", "select", {
+        options: [
+          { value: "monthly", label: "Monthly" },
+          { value: "weekly", label: "Weekly" },
+          { value: "custom", label: "Custom dates" },
+        ],
       }),
+      f("start", "Starts", "date"),
+      f("end", "Ends", "date"),
       common[1],
     ];
   if (kind === "scenarios")

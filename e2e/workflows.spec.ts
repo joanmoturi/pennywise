@@ -1,23 +1,6 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page, acceptTerms, nav } from "./test";
 import { readFile } from "node:fs/promises";
 
-async function nav(page: Page, name: string) {
-  await expect(page.locator(".app-shell")).toBeVisible();
-  const menu = page.getByRole("button", {
-    name: "Open navigation",
-    exact: true,
-  });
-  if (await menu.isVisible()) await menu.click();
-  await page
-    .getByRole("navigation", { name: "Main navigation" })
-    .getByRole("button", {
-      name: ["Obligations", "Receivables"].includes(name) ? "Debts" : name,
-      exact: true,
-    })
-    .click();
-  if (name === "Receivables")
-    await page.getByRole("tab", { name: "Owed to me", exact: true }).click();
-}
 async function dialogSave(page: Page, name = "Save") {
   await page
     .getByRole("dialog")
@@ -64,7 +47,7 @@ test.beforeEach(async ({ page }) => {
   await page.clock.setFixedTime(new Date("2026-11-01T09:00:00Z"));
   await page.goto("/");
   await expect(
-    page.getByRole("heading", { name: "A clearer picture. A calmer plan." }),
+    page.getByRole("heading", { name: "Overview", exact: true }),
   ).toBeVisible();
 });
 test("theme preferences survive reloads without changing financial records", async ({
@@ -149,16 +132,14 @@ test("complete accounts, income, liabilities, six bonds, budgets, recovery, wind
   await expect(page.locator(".cards h3")).toHaveCount(6);
   await nav(page, "Budgets");
   await expect(page.locator(".profile")).toHaveCount(4);
-  await page
-    .getByRole("button", { name: "Add category allocation", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Add category", exact: true }).click();
   await page
     .getByRole("dialog")
     .getByLabel("Category", { exact: true })
     .fill("Food");
   await page
     .getByRole("dialog")
-    .getByLabel("Allocation", { exact: true })
+    .getByLabel("Amount", { exact: true })
     .fill("10000");
   await dialogSave(page);
   await transaction(page, "expense", "8000", "TEST groceries");
@@ -432,20 +413,22 @@ test("recurring variable expenses, prepayment coverage, savings capture and reta
   await page.getByRole("dialog").getByLabel("Estimated amount").fill("2000");
   await dialogSave(page);
   await nav(page, "Budgets");
-  await page
-    .getByRole("button", { name: "Add category allocation", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Add category", exact: true }).click();
   await page
     .getByRole("dialog")
     .getByLabel("Category", { exact: true })
     .fill("Food");
   await page
     .getByRole("dialog")
-    .getByLabel("Allocation", { exact: true })
+    .getByLabel("Amount", { exact: true })
     .fill("10000");
   await page
     .getByRole("dialog")
-    .getByLabel("Category rollover rule")
+    .getByRole("button", { name: "More options", exact: true })
+    .click();
+  await page
+    .getByRole("dialog")
+    .getByLabel("Money left at the end")
     .selectOption("manual");
   await dialogSave(page);
   await transaction(page, "expense", "8000", "TEST food");
@@ -481,9 +464,10 @@ test("full backup download, fresh-browser restore, safety export and corruption 
   await account(page, "TEST portable account", "12345.67");
   await transaction(page, "income", "100", "TEST portable receipt");
   await nav(page, "Backup Centre");
+  await page.getByText("Download or restore a file", { exact: true }).click();
   const downloadEvent = page.waitForEvent("download");
   await page
-    .getByRole("button", { name: "Download Full Backup", exact: true })
+    .getByRole("button", { name: "Download a copy", exact: true })
     .first()
     .click();
   if (isMobile)
@@ -498,12 +482,16 @@ test("full backup download, fresh-browser restore, safety export and corruption 
   expect(parsed.data.accounts[0].name).toBe("TEST portable account");
   expect(parsed.integrity.digest).toHaveLength(64);
   const freshContext = await browser.newContext();
+  await acceptTerms(freshContext);
   try {
     const fresh = await freshContext.newPage();
     await fresh.clock.setFixedTime(new Date("2026-11-01T09:00:00Z"));
     await fresh.goto("/");
     await nav(fresh, "Backup Centre");
-    await fresh.getByLabel("Full backup file").setInputFiles({
+    await fresh
+      .getByText("Download or restore a file", { exact: true })
+      .click();
+    await fresh.getByLabel("Backup file").setInputFiles({
       name: "portable.json",
       mimeType: "application/json",
       buffer: Buffer.from(contents),
@@ -512,7 +500,7 @@ test("full backup download, fresh-browser restore, safety export and corruption 
       fresh.getByRole("heading", { name: "Restore preview" }),
     ).toBeVisible();
     await fresh
-      .getByRole("button", { name: "Restore Entire Database", exact: true })
+      .getByRole("button", { name: "Restore this backup", exact: true })
       .click();
     const safety = fresh.waitForEvent("download");
     await dialogSave(fresh, "Confirm");
@@ -526,8 +514,11 @@ test("full backup download, fresh-browser restore, safety export and corruption 
       fresh.getByText("TEST portable receipt", { exact: true }),
     ).toBeVisible();
     await nav(fresh, "Backup Centre");
+    await fresh
+      .getByText("Download or restore a file", { exact: true })
+      .click();
     parsed.data.accounts[0].opening++;
-    await fresh.getByLabel("Full backup file").setInputFiles({
+    await fresh.getByLabel("Backup file").setInputFiles({
       name: "damaged.json",
       mimeType: "application/json",
       buffer: Buffer.from(JSON.stringify(parsed)),
@@ -563,9 +554,7 @@ test("installed shell reloads offline, allows ledger edits and emits no external
     .toBe(true);
   await context.setOffline(true);
   await page.reload();
-  await expect(
-    page.getByText("Offline / local data", { exact: true }),
-  ).toBeVisible();
+  await expect(page.getByText("Offline", { exact: true })).toBeVisible();
   await transaction(page, "expense", "100", "TEST offline expense");
   await page.reload();
   await nav(page, "Transactions");

@@ -4,24 +4,14 @@ import {
   devices,
   type BrowserContext,
   type Page,
-} from "@playwright/test";
+  acceptTerms,
+  nav,
+} from "./test";
 import { randomUUID, createHash } from "node:crypto";
 import type { SyncHead } from "../src/sync-protocol";
 
 const passphrase = "synthetic cross-device passphrase";
 test.use({ serviceWorkers: "block" });
-async function nav(page: Page, name: string) {
-  await expect(page.locator(".app-shell")).toBeVisible();
-  const menu = page.getByRole("button", {
-    name: "Open navigation",
-    exact: true,
-  });
-  if (await menu.isVisible()) await menu.click();
-  await page
-    .getByRole("navigation", { name: "Main navigation", exact: true })
-    .getByRole("button", { name, exact: true })
-    .click();
-}
 const panel = (page: Page) =>
   page.getByRole("region", { name: "Cross-device sync", exact: true });
 async function addAccount(page: Page, name: string) {
@@ -156,13 +146,11 @@ test("unconfigured sync is optional, makes no cloud calls and preserves manual w
   });
   await page.goto("/");
   await nav(page, "Backup Centre");
-  await expect(panel(page)).toContainText("not configured in this build");
+  // An unavailable feature isn't shown at all.
   await expect(
-    panel(page).getByRole("button", {
-      name: "Connect Google for Sync",
-      exact: true,
-    }),
-  ).toBeDisabled();
+    page.getByRole("heading", { name: "Google Drive backup", exact: true }),
+  ).toBeVisible();
+  await expect(panel(page)).toHaveCount(0);
   await addAccount(page, "TEST local-only account");
   await expect(
     page.getByRole("heading", { name: "TEST local-only account", exact: true }),
@@ -188,6 +176,7 @@ test("independent devices explicitly link encrypted workspaces, automatically pr
     baseURL,
     serviceWorkers: "block",
   });
+  await acceptTerms(second);
   try {
     await remote.attach(second);
     const other = await second.newPage();

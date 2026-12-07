@@ -4,6 +4,7 @@ import { today, uid } from "./domain";
 import { formatMoney } from "./money";
 import { download } from "./storage";
 import { stagedHandoffs, discardHandoff } from "./handoff";
+import { BANK_SOURCE, MPESA_SOURCE, parseMpesaText } from "./mpesa";
 import {
   ingestNotifications,
   parseNotificationBatch,
@@ -46,6 +47,8 @@ export function NotificationInbox() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [simulation, setSimulation] = useState("");
+  const [pasted, setPasted] = useState("");
+  const [pasteNote, setPasteNote] = useState("");
   async function refreshShares() {
     try {
       setShares(await stagedHandoffs());
@@ -345,12 +348,24 @@ export function NotificationInbox() {
       },
     });
   }
+  function guessAccount(c: NotificationCandidate) {
+    if (c.source === MPESA_SOURCE)
+      return s.accounts.find((a) => /m-?pesa/i.test(a.name))?.id;
+    if (c.source !== BANK_SOURCE) return undefined;
+    const banks = s.accounts.filter((a) => a.kind === "bank");
+    const hint = c.accountHint;
+    return (
+      (hint &&
+        s.accounts.find((a) => `${a.name} ${a.notes}`.includes(hint))?.id) ||
+      (banks.length === 1 ? banks[0].id : undefined)
+    );
+  }
   function approve(record: InboxRecord) {
     const c = record.amended ?? record.candidate;
     app.dialog({
-      title: "Approve notification transaction",
+      title: "Approve transaction",
       description:
-        "This creates actual ledger entries. Borrowed funds require an existing liability whose principal already includes this borrowing. A fee is an additional expense, not included in the stated amount. Review duplicates and classification carefully.",
+        "This adds it to your accounts. Any fee is recorded as a separate expense.",
       fields: postingFields,
       values: record.posting
         ? { ...record.posting }
@@ -358,7 +373,10 @@ export function NotificationInbox() {
             classification:
               c.direction === "debit" ? "expense" : "other_receipt",
             category: "Uncategorised",
-            accountId: mappedAccount(s, c)?.accountId ?? accounts[0]?.value,
+            accountId:
+              mappedAccount(s, c)?.accountId ??
+              guessAccount(c) ??
+              accounts[0]?.value,
           },
       submit: async (v) => {
         await app.mutate("Manually approve notification transaction", (state) =>
@@ -409,15 +427,81 @@ export function NotificationInbox() {
     <>
       <PageHead
         title="Transaction Inbox"
-        subtitle="Local SMS companion imports, explicit financial classification and auditable rules. The PWA does not read SMS or notifications."
+        subtitle="Add M-Pesa and bank messages, then approve each one."
       />
       <Card>
-        <h2>Receive from your companion</h2>
-        <p>
-          Shared files are held locally until you inspect and import them.
-          Select only your own companion exports. A file's claimed source is not
-          proof of authenticity. No historical SMS is accessed.
+        <h2>Add M-Pesa and bank messages</h2>
+        <p className="muted">
+          Copy one or more M-Pesa or bank messages and paste them here. On
+          Android you can also share a message straight to Pennywise.
         </p>
+        <label>
+          M-Pesa messages
+          <textarea
+            rows={4}
+            value={pasted}
+            onChange={(e) => setPasted(e.target.value)}
+            placeholder="ABC1234XYZ Confirmed. Ksh500.00 sent to…"
+          />
+        </label>
+        <div className="actions">
+          <Button
+            disabled={busy || !pasted.trim()}
+            onClick={() =>
+              void (async () => {
+                setError("");
+                const result = await parseMpesaText(pasted);
+                setPendingId("");
+                setTrusted(false);
+                setBatch(result.batch);
+                setPasteNote(
+                  result.found
+                    ? [
+                        `Read ${result.read}`,
+                        result.review && `Needs review ${result.review}`,
+                        result.skipped && `Skipped ${result.skipped}`,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ") +
+                        (result.skipped
+                          ? ". Skipped messages are left in the box."
+                          : "")
+                    : "No messages found in that text.",
+                );
+                // Keep only what couldn't be read, so nothing disappears silently.
+                setPasted(result.skippedMessages.join("\n\n"));
+              })()
+            }
+          >
+            Read messages
+          </Button>
+        </div>
+        {pasteNote && <p role="status">{pasteNote}</p>}
+        {batch && (
+          <div className="notice">
+            <p>
+              {batch.candidates.length} transaction
+              {batch.candidates.length === 1 ? "" : "s"} ready. Nothing is added
+              to your accounts until you approve it.
+            </p>
+            {s.notifications.rules.some((r) => r.enabled) && (
+              <label className="inline-check">
+                <input
+                  type="checkbox"
+                  checked={trusted}
+                  onChange={(e) => setTrusted(e.target.checked)}
+                />
+                Apply my approval rules
+              </label>
+            )}
+            <Button disabled={busy} onClick={() => void importBatch()}>
+              Add to inbox
+            </Button>
+          </div>
+        )}
+      </Card>
+      <Card>
+        <h2>From the companion app</h2>
         <label>
           Companion transaction file
           <input
@@ -478,26 +562,6 @@ export function NotificationInbox() {
             </Button>
           </div>
         ))}
-        {batch && (
-          <div className="notice">
-            <p>
-              Batch {batch.batchId}: {batch.candidates.length} candidates.
-              Unknown formats remain pending; missing fields are never invented.
-            </p>
-            <label className="inline-check">
-              <input
-                type="checkbox"
-                checked={trusted}
-                onChange={(e) => setTrusted(e.target.checked)}
-              />
-              This is my trusted companion file; evaluate my enabled approval
-              rules
-            </label>
-            <Button disabled={busy} onClick={() => void importBatch()}>
-              Import reviewed batch
-            </Button>
-          </div>
-        )}
         {error && (
           <p className="error" role="alert">
             {error}
@@ -797,20 +861,11 @@ export function NotificationInbox() {
               </Button>
             </p>
           ))}
-          <p>
-            No default rules treat incoming money as income. Rule changes do not
-            rewrite past approvals.
-          </p>
+          <p>Changing a rule doesn't change past approvals.</p>
         </Card>
       </div>
       <Card>
         <h3>Recovery and transfer confirmation</h3>
-        <p>
-          Full backups include imported inbox records, rules, mappings,
-          identities and ledger provenance, but not the companion's separate
-          queue or unimported staged shares. Verify receipt here before marking
-          companion items handed off. Retrying retained files is safe.
-        </p>
         <Button
           secondary
           onClick={() =>

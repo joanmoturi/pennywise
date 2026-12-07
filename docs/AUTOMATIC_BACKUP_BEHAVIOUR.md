@@ -1,67 +1,47 @@
 # Automatic backup behaviour
 
-The November 15 feature branch adds a local-only backup health card to Overview
-and Backup Centre. It distinguishes current verified revisions from pending,
-in-flight, disabled and action-required states; it never starts Google consent
-or backup merely to display status. See `BACKUP_HEALTH_AND_DAILY_OVERVIEW.md`.
+Updated December 2026: scheduled Google Drive backup with a remembered passphrase.
+The previous behaviour (on/off switch, passphrase re-entered every session) is in
+git history.
 
-Automatic backup is opt-in. The application must be open, visible when periodic
-checks run, online, connected to the confirmed Drive account and unlocked.
-Ordinary financial saves never depend on cloud success.
+## What the user sees
 
-Opening Backup Centre or using manual backups does not initialize Google.
-The SDK loads only after an explicit Drive connection action or opening the
-separate optional Google sign-in section. If a browser blocks the account
-chooser, allow popups for Pennywise and retry; local records are unchanged.
+Backup Centre shows **Last backup**, **Account**, **Back up now** and
+**Back up automatically** (Off / Daily / Weekly / Monthly). Restoring from Drive
+and less-used options (recovery key, disconnect) are folded away.
 
-Choose **Enable Google Drive Backup** and select the Google account that owns
-the backups. No separate application sign-in is required. This binds only the
-existing workspace's backup destination; it is not an account-switching or
-financial-tenant feature. A different account cannot replace an existing binding.
-The enabled preference and owner binding are persisted in auxiliary IndexedDB
-on this browser profile. Closing/reopening, an expired Google token, locked
-encryption or a failed upload does not disable that preference. Customers can
-also turn it off while disconnected. Clearing site data removes device settings.
+## Schedule
 
-After enabling, **Unlock and Back Up** validates encryption and starts the first
-upload without another scheduling switch. Success is reported only for a newly
-verified upload. Subsequent changes use the existing active-app scheduler.
-The saved enabled preference is not a saved authorization token or encryption
-secret. Reconnection/unlocking can still be required after reopening; this does
-not claim unattended closed-browser operation.
+A PWA can't run while closed. A backup runs while Pennywise is open and one is
+due: the interval has passed since the last verified backup and the data has
+changed. Unchanged data isn't uploaded again. A failed upload is kept and retried
+(30 s doubling, capped at 1 h, 8 attempts).
 
-An application-owned OAuth registration is still an external prerequisite.
-Customers are not asked to create developer projects or provide client IDs.
-Until the owner configures the shared client, the service is explicitly
-unavailable and manual backups remain usable.
+## Google sign-in
 
-Financial revision is committed inside the existing local transaction and
-survives closure even if no scheduler callback ran. On opening/foregrounding,
-the controller compares current revision with the last verified revision.
-Successful UI writes debounce scheduling by ten seconds; active checks run
-every minute and connectivity restoration triggers another check. Fixed timers
-are not the sole trigger. No worker claims to execute after the app closes.
+Browser access tokens from Google last about an hour and can't be renewed without
+a tap, so after Pennywise is reopened the user is normally signed out. That's
+silent unless a backup is due; then the banner and Overview card show
+**Back up now**, which signs in (skipping the account chooser for the linked
+account) and backs up in one tap. A different Google account is refused.
 
-Auxiliary IndexedDB stores queue state: pending, uploading, uploaded, verified,
-failed, retry scheduled, authorization required or encryption required.
-A prepared snapshot is encrypted and locally validated before its ciphertext,
-owner, source revision and stable UUID enter the durable queue.
+## Passphrase
 
-Uploads create new files. On retry the repository searches by stable backup ID
-before creating another file. Uploaded bytes must match a downloaded copy,
-decrypt successfully and pass full financial validation before clearing pending
-state. Changes committed during upload remain dirty for a subsequent snapshot.
-Web Locks serialize cloud backup work across tabs; browsers without Web Locks
-fall back to manual encrypted downloads rather than unsafe concurrent automation.
+Set once per device. The device stores a non-extractable key derived from it
+(PBKDF2-SHA-256, 600,000 iterations), never the passphrase. Every backup on that
+device shares the key's salt, so the passphrase alone still restores them
+elsewhere. If Drive already has backups, the passphrase must open the newest one.
+Disconnecting removes the stored key. An optional recovery key can be added.
 
-Transient network/rate-limit/server failures use 30-second exponential backoff,
-capped at one hour and eight attempts. Permanent configuration/quota failures
-and authorization failures do not retry indefinitely. Reconnection or manual
-action resets eligibility. Pending ciphertext is never cleared on failure.
+## Safety
 
-Retention keeps the configured recent verified window (2..100, default 10),
-one checkpoint for each older month and protected manual snapshots. Only after
-a new verified upload can older eligible verified files be moved to Drive trash.
-Failed pruning leaves the successful backup and older files intact.
-This policy is conservative: monthly/protected files can accumulate and consume
-Drive storage. Unverified/failed-upload files are not automatically deleted.
+Each snapshot is encrypted (AES-256-GCM), uploaded, downloaded again, compared
+byte-for-byte and decrypted before it's marked verified. Retention keeps the 10
+newest verified backups, one per older month, and older manual backups. Clean-up
+runs only after a new verified backup; failures leave extra copies, never fewer.
+Restore downloads a safety copy of current data first and replaces atomically.
+
+## Upgrading from the on/off version
+
+The linked Google account and backup history are kept. "On" becomes Daily, "off"
+becomes Off. Each device asks for the passphrase once.

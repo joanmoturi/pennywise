@@ -1,19 +1,7 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page, nav } from "./test";
 import { readFile } from "node:fs/promises";
 test.use({ serviceWorkers: "block" });
 
-async function nav(page: Page, name: string) {
-  await expect(page.locator(".app-shell")).toBeVisible();
-  const menu = page.getByRole("button", {
-    name: "Open navigation",
-    exact: true,
-  });
-  if (await menu.isVisible()) await menu.click();
-  await page
-    .getByRole("navigation", { name: "Main navigation", exact: true })
-    .getByRole("button", { name, exact: true })
-    .click();
-}
 async function ledger(page: Page) {
   return page.evaluate(async () => {
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
@@ -68,7 +56,9 @@ test("privacy guidance and technical report work offline without exporting recor
     name: "Privacy and support",
     exact: true,
   });
-  await expect(support).toContainText("separate, optional services");
+  await expect(support).toContainText(
+    "Backups are encrypted before they leave it",
+  );
   await expect(
     page.getByText("No bank credentials, analytics, cloud sync", {
       exact: false,
@@ -77,16 +67,12 @@ test("privacy guidance and technical report work offline without exporting recor
   await support
     .getByText("Recovery, sign-out and deletion", { exact: true })
     .click();
-  await expect(support).toContainText(
-    "Customer-controlled cloud sync deletion is not available yet",
-  );
-  await expect(support).toContainText("cannot reset your sync passphrase");
+  await expect(support).toContainText("doesn't delete or recover your data");
+  await expect(support).toContainText("it can't be reset");
   await support
     .getByText("Connection and saving help", { exact: true })
     .click();
-  await expect(support).toContainText(
-    "Do not reset, clear site data or uninstall to troubleshoot",
-  );
+  await expect(support).toContainText("Don't clear site data or reinstall");
   await expect(
     support.getByRole("button", {
       name: "Download technical report",

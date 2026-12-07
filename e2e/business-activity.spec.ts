@@ -1,19 +1,7 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page, nav } from "./test";
 import { today, addDays } from "../src/domain";
 test.use({ serviceWorkers: "block" });
 
-async function nav(page: Page, name: string) {
-  await expect(page.locator(".app-shell")).toBeVisible();
-  const menu = page.getByRole("button", {
-    name: "Open navigation",
-    exact: true,
-  });
-  if (await menu.isVisible()) await menu.click();
-  await page
-    .getByRole("navigation", { name: "Main navigation", exact: true })
-    .getByRole("button", { name, exact: true })
-    .click();
-}
 async function save(page: Page) {
   await page
     .getByRole("dialog")

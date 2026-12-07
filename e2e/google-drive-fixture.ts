@@ -1,4 +1,4 @@
-import { test as base, expect, type BrowserContext } from "@playwright/test";
+import { test as base, expect, type BrowserContext } from "./test";
 import type { DriveFile } from "../src/google-services";
 
 interface StoredFile extends DriveFile {
@@ -218,4 +218,4 @@ export const test = base.extend<{ googleDrive: SyntheticDrive }>({
     ).toBe(true);
   },
 });
-export { expect } from "@playwright/test";
+export { expect } from "./test";

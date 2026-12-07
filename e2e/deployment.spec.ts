@@ -1,4 +1,4 @@
-import { test as base, expect, type Page } from "@playwright/test";
+import { test as base, expect, type Page, acceptTerms, nav } from "./test";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { join, extname } from "node:path";
@@ -114,23 +114,6 @@ const test = base.extend<{ staticHost: StaticHost }>({
   },
 });
 
-async function nav(page: Page, name: string) {
-  await expect(page.locator(".app-shell")).toBeVisible();
-  const menu = page.getByRole("button", {
-    name: "Open navigation",
-    exact: true,
-  });
-  if (await menu.isVisible()) await menu.click();
-  await page
-    .getByRole("navigation", { name: "Main navigation" })
-    .getByRole("button", {
-      name: ["Obligations", "Receivables"].includes(name) ? "Debts" : name,
-      exact: true,
-    })
-    .click();
-  if (name === "Receivables")
-    await page.getByRole("tab", { name: "Owed to me", exact: true }).click();
-}
 test("offline POST share is intercepted locally, reviewed once and never uploaded", async ({
   page,
   staticHost,
@@ -185,9 +168,7 @@ test("offline POST share is intercepted locally, reviewed once and never uploade
   await page
     .getByRole("button", { name: "Review shared batch", exact: true })
     .click();
-  await page
-    .getByRole("button", { name: "Import reviewed batch", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Add to inbox", exact: true }).click();
   await expect(page.getByText("1 items.", { exact: false })).toBeVisible();
   await page.getByRole("button", { name: "Review item", exact: true }).click();
   await page
@@ -204,9 +185,7 @@ test("offline POST share is intercepted locally, reviewed once and never uploade
     mimeType: "application/json",
     buffer: Buffer.from(JSON.stringify(notificationPayload())),
   });
-  await page
-    .getByRole("button", { name: "Import reviewed batch", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Add to inbox", exact: true }).click();
   const state = await snapshot(page);
   expect(state.transactions).toHaveLength(1);
   expect(state.notifications.inbox[0].deliveries).toBe(2);
@@ -299,15 +278,8 @@ test("source mapping, explicit approval rules and schema-3 recovery preserve the
     mimeType: "application/json",
     buffer: Buffer.from(JSON.stringify(notificationPayload())),
   });
-  await page
-    .getByLabel(
-      "This is my trusted companion file; evaluate my enabled approval rules",
-      { exact: true },
-    )
-    .check();
-  await page
-    .getByRole("button", { name: "Import reviewed batch", exact: true })
-    .click();
+  await page.getByLabel("Apply my approval rules", { exact: true }).check();
+  await page.getByRole("button", { name: "Add to inbox", exact: true }).click();
   await expect(
     page.locator(".badge").filter({ hasText: /^approved$/ }),
   ).toBeVisible();
@@ -489,12 +461,11 @@ test("encrypted downloads restore independently, reject bad files and never uplo
   await expense(page, "TEST encrypted portable expense");
   const original = await snapshot(page);
   await nav(page, "Backup Centre");
-  await page
-    .getByLabel("Backup passphrase")
-    .fill("TEST portable long passphrase");
+  await page.getByText("Download or restore a file", { exact: true }).click();
+  await page.getByLabel("File password").fill("TEST portable long passphrase");
   const downloading = page.waitForEvent("download");
   await page
-    .getByRole("button", { name: "Download Encrypted Backup", exact: true })
+    .getByRole("button", { name: "Download a copy", exact: true })
     .click();
   if (isMobile)
     await page
@@ -507,6 +478,7 @@ test("encrypted downloads restore independently, reject bad files and never uplo
   await expense(page, "TEST source-only later expense", "50");
   const sourceAfter = await snapshot(page);
   const fresh = await browser.newContext();
+  await acceptTerms(fresh);
   try {
     let destination = await fresh.newPage();
     await destination.clock.setFixedTime(new Date("2026-11-01T09:00:00Z"));
@@ -516,10 +488,13 @@ test("encrypted downloads restore independently, reject bad files and never uplo
     const before = await snapshot(destination);
     await nav(destination, "Backup Centre");
     await destination
-      .getByLabel("Backup passphrase")
+      .getByText("Download or restore a file", { exact: true })
+      .click();
+    await destination
+      .getByLabel("Password of the file")
       .fill("TEST incorrect passphrase");
     const choose = (text: string) =>
-      destination.getByLabel("Full backup file").setInputFiles({
+      destination.getByLabel("Backup file").setInputFiles({
         name: "TEST-backup.json",
         mimeType: "application/json",
         buffer: Buffer.from(text),
@@ -533,7 +508,7 @@ test("encrypted downloads restore independently, reject bad files and never uplo
     damaged.data =
       (damaged.data[0] === "A" ? "B" : "A") + damaged.data.slice(1);
     await destination
-      .getByLabel("Backup passphrase")
+      .getByLabel("Password of the file")
       .fill("TEST portable long passphrase");
     await choose(JSON.stringify(damaged));
     await expect(destination.getByRole("alert")).toBeVisible();
@@ -542,14 +517,14 @@ test("encrypted downloads restore independently, reject bad files and never uplo
     await expect(destination.getByRole("alert")).toBeVisible();
     expect(await snapshot(destination)).toEqual(before);
     await destination
-      .getByLabel("Backup passphrase")
+      .getByLabel("Password of the file")
       .fill("TEST portable long passphrase");
     await choose(contents);
     await expect(
       destination.getByRole("heading", { name: "Restore preview" }),
     ).toBeVisible();
     await destination
-      .getByRole("button", { name: "Restore Entire Database", exact: true })
+      .getByRole("button", { name: "Restore this backup", exact: true })
       .click();
     const safetyDownload = destination.waitForEvent("download");
     await save(destination, "Confirm");

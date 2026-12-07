@@ -45,7 +45,11 @@ import {
 } from "./ui";
 import { download } from "./storage";
 import { effectiveAllocations } from "./expense-engine";
-import { BudgetActivity, allocationDialog } from "./connected-ui";
+import {
+  BudgetActivity,
+  allocationDialog,
+  allocationFields,
+} from "./connected-ui";
 import { summary } from "./engine";
 import { editBond, addPublishedCouponDates } from "./bond-lookup-ui";
 import { pasteExpenses } from "./pasted-expenses-ui";
@@ -60,7 +64,7 @@ export function AccountsPage() {
     <>
       <PageHead
         title="Your accounts"
-        subtitle="Opening balances are existing funds, not new income."
+        subtitle="Your accounts and balances."
         action={
           <AddButton onClick={() => editRecord(app, "accounts")}>
             Add account
@@ -85,8 +89,7 @@ export function AccountsPage() {
       </div>
       {!s.accounts.length ? (
         <Empty title="Give your money a home">
-          Add bank, cash or mobile-money accounts. Track investments separately
-          from liquid cash.
+          Add your bank, cash and mobile-money accounts.
         </Empty>
       ) : (
         <div className="grid cards">
@@ -113,11 +116,7 @@ export function AccountsPage() {
           ))}
         </div>
       )}
-      <p className="notice">
-        Avoid counting a bond holding in both an investment account and the
-        Bonds module. Record only non-bond assets in investment account
-        balances.
-      </p>
+      <p className="notice">Don't count a bond here and in Bonds.</p>
     </>
   );
 }
@@ -182,7 +181,7 @@ export function TransactionsPage() {
     <>
       <PageHead
         title="Transactions"
-        subtitle="A traceable ledger. Transfers, borrowing and recoveries never inflate earned income."
+
         action={
           <div className="actions">
             <Button secondary onClick={() => pasteExpenses(app)}>
@@ -418,10 +417,7 @@ export function PaymentCalendar({
         <Badge>Projections, not cash</Badge>
       </div>
       {!events.length ? (
-        <p>
-          Add explicitly configured dates. Months without payment dates have no
-          assumed payouts.
-        </p>
+        <p className="muted">No payment dates yet.</p>
       ) : (
         <Table
           headers={[
@@ -482,7 +478,7 @@ export function IncomePage() {
     <>
       <PageHead
         title="Income streams"
-        subtitle="Plan around irregular income. Confirm each receipt before it becomes cash."
+        subtitle="Money you expect to receive."
         action={
           <AddButton onClick={() => editRecord(app, "incomes")}>
             Add income
@@ -491,9 +487,7 @@ export function IncomePage() {
       />
       {!s.incomes.length && !s.bonds.length && (
         <Empty title="Build your income picture">
-          Add work, consulting, rent, distributions or other receipts. Bonds
-          added in Bonds appear here automatically. Loan repayment schedules
-          belong in Receivables.
+          Add your salary, rent, business or other income.
         </Empty>
       )}
       <div className="notice">
@@ -558,11 +552,7 @@ export function IncomePage() {
       {s.bonds.length > 0 && (
         <section aria-labelledby="bond-income-heading">
           <h2 id="bond-income-heading">Bond coupon income</h2>
-          <p>
-            Linked to your existing bonds, not separate income records. Only
-            confirmed coupon receipts count as income; principal repayments do
-            not.
-          </p>
+          <p>Only coupon payments you've received count as income.</p>
           <div className="grid cards">
             {s.bonds.map((b) => {
               const receipts = s.transactions
@@ -668,14 +658,12 @@ export function BondsPage() {
     <>
       <PageHead
         title="Infrastructure bonds"
-        subtitle="Independent holdings, explicit schedules. Principal is an asset, never coupon income."
+        subtitle="Your bonds and coupon payments."
         action={<AddButton onClick={() => editBond(app)}>Add bond</AddButton>}
       />
       {!s.bonds.length ? (
         <Empty title="Add a bond from your records">
-          Enter the documented principal, coupon rate, tax assumption and
-          maturity, or optionally find official Kenyan bond details. Verify the
-          source and your personal holding before saving.
+          Enter your bond details, or look them up.
         </Empty>
       ) : (
         <div className="grid cards">
@@ -977,10 +965,6 @@ export function Necessities() {
       <div className="card-head">
         <div>
           <h3>Necessities first</h3>
-          <p>
-            Essential first, then priority and due date. Each cash unit is
-            assigned at most once.
-          </p>
         </div>
         <AddButton onClick={() => editRecord(app, "necessities")}>
           Add necessity
@@ -1073,7 +1057,7 @@ export function ReservesPage() {
     <>
       <PageHead
         title="Reserves & sinking funds"
-        subtitle="Earmark existing cash. Reserved funds are removed from freely available spending."
+        subtitle="Money set aside for later."
         action={
           <AddButton onClick={() => editRecord(app, "reserves")}>
             Add reserve
@@ -1152,7 +1136,7 @@ export function BudgetsPage() {
       automatic ??
       (index === undefined
         ? {
-            category: "Housing",
+            category: "",
             amount: 0,
             essential: true,
             priority: 1,
@@ -1162,37 +1146,8 @@ export function BudgetsPage() {
           }
         : b.allocations[index]);
     app.dialog({
-      title: "Budget category allocation",
-      description:
-        "Choose your own category. Savings, reserve and debt allocations are plans; actual funding requires a ledger action.",
-      fields: [
-        { key: "category", label: "Category" },
-        { key: "amount", label: "Allocation", type: "money" },
-        { key: "essential", label: "Essential", type: "checkbox" },
-        { key: "priority", label: "Priority", type: "number" },
-        {
-          key: "purpose",
-          label: "Allocation purpose",
-          type: "select",
-          options: ["spending", "savings", "reserve", "debt"].map((value) => ({
-            value,
-            label: value,
-          })),
-        },
-        {
-          key: "rolloverRule",
-          label: "Category rollover rule",
-          type: "select",
-          options: ["none", "full", "savings", "partial", "manual"].map(
-            (value) => ({ value, label: value }),
-          ),
-        },
-        {
-          key: "rolloverAmount",
-          label: "Partial rollover maximum",
-          type: "money",
-        },
-      ],
+      title: index === undefined ? "Add category" : "Edit category",
+      fields: allocationFields,
       values: { ...current },
       submit: async (v) =>
         app.mutate("Save independent budget allocation", (s) => {
@@ -1207,11 +1162,10 @@ export function BudgetsPage() {
   return (
     <>
       <PageHead
-        title="Budgets that adapt"
-        subtitle="Four independent starting modes. Make every allocation intentional, using actual available funds."
+        title="Budget"
         action={
           <AddButton onClick={() => editRecord(app, "budgets")}>
-            New profile
+            New budget
           </AddButton>
         }
       />
@@ -1226,72 +1180,75 @@ export function BudgetsPage() {
             >
               <span>
                 {profile.id === s.settings.activeBudgetId
-                  ? "ACTIVE PROFILE"
+                  ? "In use"
                   : profile.archived
-                    ? "ARCHIVED"
-                    : "BUDGET PROFILE"}
+                    ? "Archived"
+                    : " "}
               </span>
               <strong>{profile.name}</strong>
               <small>{fmt(budgetStats(s, profile).planned)} planned</small>
             </button>
           ))}
       </div>
-      <label className="inline-check">
-        <input
-          type="checkbox"
-          checked={archived}
-          onChange={(e) => setArchived(e.target.checked)}
-        />
-        Show archived profiles
-      </label>
+      {s.budgets.some((b) => b.archived) && (
+        <label className="inline-check">
+          <input
+            type="checkbox"
+            checked={archived}
+            onChange={(e) => setArchived(e.target.checked)}
+          />
+          Show archived budgets
+        </label>
+      )}
       <div className="metrics">
-        <Metric label="Planned allocation" value={fmt(stats.planned)} />
-        <Metric label="Actual spending" value={fmt(stats.actual)} />
-        <Metric label="Remaining plan" value={fmt(stats.remaining)} />
+        <Metric label="Planned" value={fmt(stats.planned)} />
+        <Metric label="Spent" value={fmt(stats.actual)} />
+        <Metric label="Left to spend" value={fmt(stats.remaining)} />
         <Metric
-          label="Zero-based difference"
-          value={fmt(stats.unallocated)}
-          hint={
+          label={
             stats.unallocated < 0
-              ? "Overallocated: reduce remaining plans"
-              : "Available cash minus remaining plan"
+              ? "Planned more than you have"
+              : "Cash not planned yet"
           }
+          value={fmt(Math.abs(stats.unallocated))}
         />
       </div>
       <Card>
         <div className="card-head">
           <div>
             <h2>{b.name}</h2>
-            <p>
-              {b.start} - {b.end} / {b.frequency}
+            <p className="muted">
+              {b.start} to {b.end}
             </p>
           </div>
           <div className="actions">
-            <Button
-              secondary
-              disabled={b.archived}
-              onClick={() =>
-                void app.mutate(
-                  "Activate budget without altering other profiles",
-                  (s) => {
-                    s.settings.activeBudgetId = b.id;
-                  },
-                )
-              }
-            >
-              <Check size={16} />
-              Activate
-            </Button>
+            {b.id !== s.settings.activeBudgetId && (
+              <Button
+                secondary
+                disabled={b.archived}
+                onClick={() =>
+                  void app.mutate(
+                    "Activate budget without altering other profiles",
+                    (s) => {
+                      s.settings.activeBudgetId = b.id;
+                    },
+                  )
+                }
+              >
+                <Check size={16} />
+                Use this budget
+              </Button>
+            )}
             <button
               className="icon-button"
-              aria-label="Edit budget profile"
+              aria-label="Edit budget"
               onClick={() => editRecord(app, "budgets", b)}
             >
               <CalendarDays size={17} />
             </button>
             <button
               className="icon-button"
-              aria-label="Duplicate budget profile"
+              aria-label="Copy budget"
               onClick={() =>
                 void app.mutate("Duplicate independent budget", (s) => {
                   const copy = structuredClone(b);
@@ -1307,12 +1264,12 @@ export function BudgetsPage() {
             </button>
             <button
               className="icon-button"
-              aria-label="Archive budget profile"
+              aria-label="Archive budget"
               onClick={() =>
                 void app.mutate("Archive budget", (s) => {
                   if (s.settings.activeBudgetId === b.id)
                     throw new Error(
-                      "Activate another profile before archiving",
+                      "Use another budget before archiving this one.",
                     );
                   s.budgets.find((a) => a.id === b.id)!.archived = !b.archived;
                 })
@@ -1354,11 +1311,9 @@ export function BudgetsPage() {
             )
           }
         >
-          Create next period
+          {b.frequency === "monthly" ? "Start next month" : "Start next period"}
         </Button>
-        <AddButton onClick={() => allocation(b)}>
-          Add category allocation
-        </AddButton>
+        <AddButton onClick={() => allocation(b)}>Add category</AddButton>
         <BudgetActivity
           budget={b}
           edit={(category) => {
@@ -1383,37 +1338,27 @@ export function BudgetsPage() {
             );
           }}
         />
-        <p className="notice">
-          The zero-based difference should be zero when all currently available
-          cash has a purpose. Expected receipts are not allocation funding.
-          Plans do not automatically move or reserve money.
-        </p>
-        <p className="notice">
-          Rollover is configured independently per category. Full/partial
-          rollover adds a traceable prior-period allocation, not new cash.
-          Savings/manual rules require a confirmed decision in Savings Capture.
-          Overspending is shown as a deficit, never silently carried. Create a
-          next period to preserve budget history.
-        </p>
       </Card>
-      <Card>
-        <h3>Profile comparison</h3>
-        <Table headers={["Profile", "Planned", "Actual", "Remaining"]}>
-          {s.budgets
-            .filter((b) => !b.archived)
-            .map((b) => {
-              const stats = budgetStats(s, b);
-              return (
-                <tr key={b.id}>
-                  <td>{b.name}</td>
-                  <td>{fmt(stats.planned)}</td>
-                  <td>{fmt(stats.actual)}</td>
-                  <td>{fmt(stats.remaining)}</td>
-                </tr>
-              );
-            })}
-        </Table>
-      </Card>
+      {s.budgets.filter((b) => !b.archived).length > 1 && (
+        <details className="card">
+          <summary>Compare budgets</summary>
+          <Table headers={["Profile", "Planned", "Actual", "Remaining"]}>
+            {s.budgets
+              .filter((b) => !b.archived)
+              .map((b) => {
+                const stats = budgetStats(s, b);
+                return (
+                  <tr key={b.id}>
+                    <td>{b.name}</td>
+                    <td>{fmt(stats.planned)}</td>
+                    <td>{fmt(stats.actual)}</td>
+                    <td>{fmt(stats.remaining)}</td>
+                  </tr>
+                );
+              })}
+          </Table>
+        </details>
+      )}
     </>
   );
 }

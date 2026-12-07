@@ -1,21 +1,9 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page, nav } from "./test";
 import { fullBackup } from "../src/backup";
 import { fixture, budget, recurring, liability } from "../tests/fixtures";
 import { generateOccurrences } from "../src/expense-engine";
 import { ingestNotifications } from "../src/notifications";
 
-async function nav(page: Page, name: string) {
-  await expect(page.locator(".app-shell")).toBeVisible();
-  const menu = page.getByRole("button", {
-    name: "Open navigation",
-    exact: true,
-  });
-  if (await menu.isVisible()) await menu.click();
-  await page
-    .getByRole("navigation", { name: "Main navigation", exact: true })
-    .getByRole("button", { name, exact: true })
-    .click();
-}
 async function stored(page: Page) {
   return page.evaluate(async () => {
     const request = indexedDB.open("pennywise-connected-v5");
@@ -54,10 +42,8 @@ test("daily overview keeps empty states, quick entry and keyboard-accessible det
   });
   const before = await stored(page);
   const priorities = page.getByRole("region", { name: "Daily priorities" });
-  await expect(priorities).toContainText(
-    "No imported transactions need your review",
-  );
-  await expect(priorities).toContainText("No unpaid recorded bills");
+  await expect(priorities).toContainText("Nothing to review");
+  await expect(priorities).toContainText("No bills due in this period");
   await page
     .getByRole("button", { name: "Record expense", exact: true })
     .click();
@@ -78,7 +64,7 @@ test("daily overview keeps empty states, quick entry and keyboard-accessible det
     .getByRole("button", { name: "Review budget", exact: true })
     .click();
   await expect(
-    page.getByRole("heading", { name: "Budgets that adapt", exact: true }),
+    page.getByRole("heading", { name: "Budget", exact: true }),
   ).toBeVisible();
   await nav(page, "Overview");
   await page
@@ -134,7 +120,8 @@ test("daily priorities reconcile restored records and remain usable offline with
     ],
   });
   await nav(page, "Backup Centre");
-  await page.getByLabel("Full backup file", { exact: true }).setInputFiles({
+  await page.getByText("Download or restore a file", { exact: true }).click();
+  await page.getByLabel("Backup file", { exact: true }).setInputFiles({
     name: "synthetic-daily.json",
     mimeType: "application/json",
     buffer: Buffer.from(await fullBackup(s)),
@@ -143,7 +130,7 @@ test("daily priorities reconcile restored records and remain usable offline with
     page.getByRole("heading", { name: "Restore preview", exact: true }),
   ).toBeVisible();
   await page
-    .getByRole("button", { name: "Restore Entire Database", exact: true })
+    .getByRole("button", { name: "Restore this backup", exact: true })
     .click();
   await page
     .getByRole("dialog")

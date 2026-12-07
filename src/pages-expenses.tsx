@@ -264,7 +264,7 @@ export function RecurringPage() {
     <>
       <PageHead
         title="Recurring expenses"
-        subtitle="Fixed and variable obligations are scheduled, never silently paid."
+        subtitle="Bills that repeat."
         action={
           <AddButton onClick={() => editRecord(app, "recurring")}>
             Add recurring expense
@@ -302,9 +302,7 @@ export function RecurringPage() {
       </div>
       {!s.recurring.length ? (
         <Empty title="Plan obligations once">
-          Add rent, subscriptions, utilities or a variable grocery plan. Active
-          schedules generate up to two years ahead; extend the horizon at any
-          time.
+          Add rent, subscriptions, utilities and other regular bills.
         </Empty>
       ) : (
         <div className="grid cards">
@@ -418,7 +416,7 @@ export function OccasionalPage() {
     <>
       <PageHead
         title="Occasional expense planner"
-        subtitle="Plan wants and irregular needs without making them mandatory monthly obligations."
+        subtitle="Costs that don't come every month."
         action={
           <AddButton onClick={() => editRecord(app, "occasional")}>
             Plan occasional expense
@@ -551,7 +549,7 @@ export function PrepaidPage() {
     <>
       <PageHead
         title="Prepaid expenses"
-        subtitle="One actual cash payment. Separate coverage, recognition and normal-price savings."
+        subtitle="Things you've paid for in advance."
         action={
           <AddButton onClick={() => prepaidDialog(app)}>
             Pay in advance
@@ -560,8 +558,7 @@ export function PrepaidPage() {
       />
       {!s.prepaids.length ? (
         <Empty title="Track the value of advance payments">
-          Record documented Wi-Fi, insurance or subscription coverage without
-          paying twice in monthly budgets.
+          Record things you've paid for in advance, like insurance.
         </Empty>
       ) : (
         <div className="grid cards">
@@ -699,12 +696,6 @@ export function PrepaidPage() {
           ))}
         </div>
       )}
-      <p className="notice">
-        Actual discounted cost is recognized daily within each evenly allocated
-        period. Cash reports show the full payment on its payment date; budget
-        reports show consumed cost, never both. Coverage blocks ordinary
-        recurring payments unless explicitly approved as additional.
-      </p>
     </>
   );
 }
@@ -873,7 +864,7 @@ export function MonthlyReviewPage({
     <>
       <PageHead
         title={captureOnly ? "Monthly Savings Capture" : "Monthly review"}
-        subtitle="Under-budget is not the same as saved. Decide what your remaining allocations should do."
+        subtitle="Decide what to do with money left over."
         action={
           <Button onClick={() => captureDialog(app, b)}>
             Capture monthly savings

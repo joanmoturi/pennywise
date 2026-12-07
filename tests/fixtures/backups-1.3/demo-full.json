@@ -1,0 +1,386 @@
+{
+  "format": "pennywise-full-backup",
+  "backupVersion": 1,
+  "schemaVersion": 5,
+  "appVersion": "1.3.0",
+  "createdAt": "2026-12-06T17:54:46.521Z",
+  "data": {
+    "version": 5,
+    "revision": 0,
+    "settings": {
+      "currency": "KES",
+      "theme": "dark",
+      "setup": true,
+      "demo": true,
+      "activeBudgetId": "f7f0804a-8d5a-4426-b981-d2ebd05217f7",
+      "allowanceDays": 30,
+      "backupDays": 7,
+      "backupTransactions": 25,
+      "lastBackupTransactionCount": 0,
+      "lastBackupAppVersion": ""
+    },
+    "accounts": [
+      {
+        "id": "d0a6c939-17e3-4671-a116-8361a5e2138f",
+        "name": "DEMO everyday account",
+        "kind": "bank",
+        "opening": 45000000,
+        "restricted": 1000000,
+        "notes": "Fictional demonstration only"
+      }
+    ],
+    "transactions": [
+      {
+        "id": "ed53c737-ef15-4029-90f7-b689a1d1b107",
+        "type": "reserve_transfer",
+        "amount": 10000000,
+        "date": "2026-12-06",
+        "description": "DEMO reserve earmark",
+        "category": "Reserve",
+        "subcategory": "",
+        "accountId": "d0a6c939-17e3-4671-a116-8361a5e2138f",
+        "reserveId": "3148bd30-ca22-4f46-989d-4e3d3aecb4f5",
+        "paymentMethod": "",
+        "notes": "",
+        "recurringReference": ""
+      }
+    ],
+    "incomes": [
+      {
+        "id": "86817b01-3897-4040-b269-f59c60b2d6a3",
+        "name": "DEMO consulting",
+        "type": "Consulting",
+        "description": "Fictional contract",
+        "amount": 8000000,
+        "frequency": "irregular",
+        "reliability": "uncertain",
+        "taxBps": 0,
+        "accountId": "d0a6c939-17e3-4671-a116-8361a5e2138f",
+        "active": true,
+        "notes": ""
+      }
+    ],
+    "liabilities": [
+      {
+        "id": "e0ac4aa9-6b6d-4e38-a4ef-8e40030ed174",
+        "name": "DEMO business funds",
+        "principal": 5000000,
+        "date": "2026-12-06",
+        "due": "2027-01-05",
+        "priority": 1,
+        "accountId": "d0a6c939-17e3-4671-a116-8361a5e2138f",
+        "source": "DEMO entity",
+        "notes": "Already included in opening balance, not earned income"
+      }
+    ],
+    "receivables": [
+      {
+        "id": "93336d6b-475f-4157-accc-97e10b99bef1",
+        "name": "DEMO borrower",
+        "principal": 2000000,
+        "date": "2026-12-06",
+        "due": "2027-01-25",
+        "priority": 1,
+        "accountId": "d0a6c939-17e3-4671-a116-8361a5e2138f",
+        "source": "",
+        "notes": "Fictional pre-existing loan",
+        "interestBps": 0,
+        "writtenOff": false
+      }
+    ],
+    "bonds": [
+      {
+        "id": "3e2f7367-3706-4f69-ad64-e52b943a2509",
+        "name": "DEMO infrastructure bond",
+        "identifier": "DEMO-NOT-A-REAL-BOND",
+        "issuer": "Fictional issuer",
+        "principal": 10000000,
+        "couponBps": 1000,
+        "taxBps": 0,
+        "paymentsPerYear": 2,
+        "maturity": "2028-12-05",
+        "maturityValue": 10000000,
+        "accountId": "d0a6c939-17e3-4671-a116-8361a5e2138f",
+        "notes": "Illustrative rate only; not a real security or tax assumption"
+      }
+    ],
+    "events": [
+      {
+        "id": "8ffa3342-bf3a-4abb-9b63-483e7052c039",
+        "sourceId": "86817b01-3897-4040-b269-f59c60b2d6a3",
+        "kind": "income",
+        "due": "2026-12-20",
+        "amount": 8000000,
+        "status": "expected",
+        "reliability": "uncertain",
+        "notes": "DEMO projected consulting"
+      },
+      {
+        "id": "5f341192-cbb2-4780-8f99-a56e818f1ff2",
+        "sourceId": "3e2f7367-3706-4f69-ad64-e52b943a2509",
+        "kind": "bond",
+        "due": "2027-01-20",
+        "amount": 500000,
+        "status": "expected",
+        "reliability": "reliable",
+        "notes": "DEMO coupon"
+      }
+    ],
+    "budgets": [
+      {
+        "id": "f7f0804a-8d5a-4426-b981-d2ebd05217f7",
+        "name": "SURVIVAL MODE",
+        "start": "2026-12-01",
+        "end": "2026-12-31",
+        "frequency": "monthly",
+        "profileId": "f7f0804a-8d5a-4426-b981-d2ebd05217f7",
+        "allocations": [
+          {
+            "category": "Housing",
+            "amount": 3000000,
+            "essential": true,
+            "priority": 1,
+            "purpose": "spending",
+            "rolloverRule": "none",
+            "rolloverAmount": 0
+          },
+          {
+            "category": "Food",
+            "amount": 1500000,
+            "essential": true,
+            "priority": 1,
+            "purpose": "spending",
+            "rolloverRule": "none",
+            "rolloverAmount": 0
+          },
+          {
+            "category": "Transport",
+            "amount": 600000,
+            "essential": true,
+            "priority": 1,
+            "purpose": "spending",
+            "rolloverRule": "none",
+            "rolloverAmount": 0
+          },
+          {
+            "category": "Dining",
+            "amount": 400000,
+            "essential": false,
+            "priority": 5,
+            "purpose": "spending",
+            "rolloverRule": "none",
+            "rolloverAmount": 0
+          }
+        ],
+        "rollover": false,
+        "archived": false,
+        "notes": "Starting template. Enter your own allocations; no income assumptions."
+      },
+      {
+        "id": "04f5df1b-fc60-433d-8980-24ee22afa3ab",
+        "name": "PENNY-PINCHING MODE",
+        "start": "2026-12-01",
+        "end": "2026-12-31",
+        "frequency": "monthly",
+        "profileId": "04f5df1b-fc60-433d-8980-24ee22afa3ab",
+        "allocations": [
+          {
+            "category": "Housing",
+            "amount": 6000000,
+            "essential": true,
+            "priority": 1,
+            "purpose": "spending",
+            "rolloverRule": "none",
+            "rolloverAmount": 0
+          },
+          {
+            "category": "Food",
+            "amount": 3000000,
+            "essential": true,
+            "priority": 1,
+            "purpose": "spending",
+            "rolloverRule": "none",
+            "rolloverAmount": 0
+          },
+          {
+            "category": "Transport",
+            "amount": 1200000,
+            "essential": true,
+            "priority": 1,
+            "purpose": "spending",
+            "rolloverRule": "none",
+            "rolloverAmount": 0
+          },
+          {
+            "category": "Dining",
+            "amount": 800000,
+            "essential": false,
+            "priority": 5,
+            "purpose": "spending",
+            "rolloverRule": "none",
+            "rolloverAmount": 0
+          }
+        ],
+        "rollover": false,
+        "archived": false,
+        "notes": "Starting template. Enter your own allocations; no income assumptions."
+      },
+      {
+        "id": "20dc32ba-1eba-49ca-8f81-88b50aac60c8",
+        "name": "NORMAL MODE",
+        "start": "2026-12-01",
+        "end": "2026-12-31",
+        "frequency": "monthly",
+        "profileId": "20dc32ba-1eba-49ca-8f81-88b50aac60c8",
+        "allocations": [
+          {
+            "category": "Housing",
+            "amount": 9000000,
+            "essential": true,
+            "priority": 1,
+            "purpose": "spending",
+            "rolloverRule": "none",
+            "rolloverAmount": 0
+          },
+          {
+            "category": "Food",
+            "amount": 4500000,
+            "essential": true,
+            "priority": 1,
+            "purpose": "spending",
+            "rolloverRule": "none",
+            "rolloverAmount": 0
+          },
+          {
+            "category": "Transport",
+            "amount": 1800000,
+            "essential": true,
+            "priority": 1,
+            "purpose": "spending",
+            "rolloverRule": "none",
+            "rolloverAmount": 0
+          },
+          {
+            "category": "Dining",
+            "amount": 1200000,
+            "essential": false,
+            "priority": 5,
+            "purpose": "spending",
+            "rolloverRule": "none",
+            "rolloverAmount": 0
+          }
+        ],
+        "rollover": false,
+        "archived": false,
+        "notes": "Starting template. Enter your own allocations; no income assumptions."
+      },
+      {
+        "id": "1579c011-bb32-4267-a0df-650350f1ab23",
+        "name": "COMFORTABLE MODE",
+        "start": "2026-12-01",
+        "end": "2026-12-31",
+        "frequency": "monthly",
+        "profileId": "1579c011-bb32-4267-a0df-650350f1ab23",
+        "allocations": [
+          {
+            "category": "Housing",
+            "amount": 12000000,
+            "essential": true,
+            "priority": 1,
+            "purpose": "spending",
+            "rolloverRule": "none",
+            "rolloverAmount": 0
+          },
+          {
+            "category": "Food",
+            "amount": 6000000,
+            "essential": true,
+            "priority": 1,
+            "purpose": "spending",
+            "rolloverRule": "none",
+            "rolloverAmount": 0
+          },
+          {
+            "category": "Transport",
+            "amount": 2400000,
+            "essential": true,
+            "priority": 1,
+            "purpose": "spending",
+            "rolloverRule": "none",
+            "rolloverAmount": 0
+          },
+          {
+            "category": "Dining",
+            "amount": 1600000,
+            "essential": false,
+            "priority": 5,
+            "purpose": "spending",
+            "rolloverRule": "none",
+            "rolloverAmount": 0
+          }
+        ],
+        "rollover": false,
+        "archived": false,
+        "notes": "Starting template. Enter your own allocations; no income assumptions."
+      }
+    ],
+    "necessities": [
+      {
+        "id": "b91e3f70-b316-42c5-a509-58b61ddcf61b",
+        "name": "DEMO housing",
+        "category": "Housing",
+        "amount": 3000000,
+        "due": "2026-12-13",
+        "priority": 1,
+        "essential": true,
+        "notes": ""
+      }
+    ],
+    "reserves": [
+      {
+        "id": "3148bd30-ca22-4f46-989d-4e3d3aecb4f5",
+        "name": "DEMO emergency fund",
+        "target": 15000000,
+        "due": "2027-06-04",
+        "accountId": "d0a6c939-17e3-4671-a116-8361a5e2138f",
+        "priority": 1,
+        "contribution": 500000,
+        "frequency": "monthly",
+        "emergency": true,
+        "notes": ""
+      }
+    ],
+    "rules": [
+      {
+        "id": "b033628a-39ed-4a7d-b983-cd07e9abc032",
+        "name": "Repay business first",
+        "target": "liability",
+        "targetId": "e0ac4aa9-6b6d-4e38-a4ef-8e40030ed174",
+        "mode": "percent",
+        "value": 5000,
+        "cap": 0,
+        "minimumCash": 0
+      }
+    ],
+    "scenarios": [],
+    "recurring": [],
+    "occurrences": [],
+    "occasional": [],
+    "prepaids": [],
+    "captures": [],
+    "reviews": [],
+    "audit": [],
+    "notifications": {
+      "inbox": [],
+      "rules": [],
+      "sources": []
+    },
+    "businesses": [],
+    "budgetChanges": [],
+    "allowances": []
+  },
+  "integrity": {
+    "algorithm": "SHA-256",
+    "digest": "db92e7fbe93b6da478a9a3dfd462b41f060142249061ef56e5d040bb6a601ef3"
+  }
+}

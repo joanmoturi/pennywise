@@ -2,7 +2,7 @@
 
 **Physical Android verification: UNVERIFIED.**
 
-**Live production URL: `https://pennywise-7lz.pages.dev/`.** Use this stable production address, not a commit-specific preview address. Verification evidence is recorded in `DEPLOYMENT_REPORT.md`.
+**Live production URL: `https://pennywise-7lz.pages.dev/`.** Use this stable production address, not a commit-specific preview address. Verification evidence is recorded in `docs/archive/DEPLOYMENT_REPORT.md`.
 
 Your phone needs Chrome, not GitHub source code, Git, Node.js, npm or laptop development tools.
 

@@ -24,8 +24,6 @@ import {
   Plus,
   Menu,
   WifiOff,
-  ShieldCheck,
-  CircleCheck,
   Download,
   X,
 } from "lucide-react";
@@ -53,10 +51,10 @@ import {
 } from "./pages-expenses";
 import { BackupCentre } from "./pages-backup";
 import { CloudBackupMonitor } from "./cloud-backup-ui";
+import { BackupReminder } from "./backup-health-ui";
 import { WorkspaceSyncProvider } from "./workspace-sync-ui";
 import { NotificationInbox } from "./pages-notifications";
 import { APP_VERSION } from "./backup";
-import { backupReminder } from "./expense-engine";
 import { Button, Card, FormDialog, errorMessage } from "./ui";
 import { timing } from "./performance";
 import { BusinessesPage } from "./pages-connected";
@@ -85,37 +83,30 @@ const navigation = [
   { id: "backup", label: "Backup Centre", icon: Download },
   { id: "settings", label: "Settings", icon: Settings },
 ];
-const navigationGroups = [
-  {
-    label: "Everyday money",
-    ids: ["overview", "transactions", "accounts", "budgets"],
-  },
-  {
-    label: "Income & commitments",
-    ids: [
-      "income",
-      "businesses",
-      "recurring",
-      "occasional",
-      "prepaid",
-      "obligations",
-      "receivables",
-    ],
-  },
-  {
-    label: "Planning & financial safety",
-    ids: [
-      "reserves",
-      "bonds",
-      "forecast",
-      "windfalls",
-      "capture",
-      "review",
-      "reports",
-    ],
-  },
-  { label: "Tools & settings", ids: ["backup", "settings", "inbox"] },
+/** Most-used pages stay in view; the rest fold under "More". */
+const mainNav = [
+  "overview",
+  "transactions",
+  "budgets",
+  "income",
+  "obligations",
+  "bonds",
 ];
+const moreNav = [
+  "accounts",
+  "businesses",
+  "recurring",
+  "occasional",
+  "prepaid",
+  "reserves",
+  "forecast",
+  "windfalls",
+  "capture",
+  "review",
+  "reports",
+  "inbox",
+];
+const footerNav = ["backup", "settings"];
 const ActivePage = memo(function ActivePage({ section }: { section: string }) {
   return (
     {
@@ -157,10 +148,7 @@ export class ErrorBoundary extends Component<
       <main className="startup">
         <Card>
           <h1>Unable to display this view</h1>
-          <p>
-            Your local database has not been reset. Reload the app. Restore a
-            backup if a record cannot be loaded.
-          </p>
+          <p>Your data is safe. Reload the app.</p>
           <Button onClick={() => location.reload()}>Reload safely</Button>
         </Card>
       </main>
@@ -185,6 +173,10 @@ export default function App() {
     url: string;
   }>();
   const [drawer, setDrawer] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  useEffect(() => {
+    if (moreNav.includes(section)) setMoreOpen(true);
+  }, [section]);
   const [offline, setOffline] = useState(!navigator.onLine);
   const [offlineReady, setOfflineReady] = useState(false);
   const [updateReady, setUpdateReady] = useState(false);
@@ -412,10 +404,7 @@ export default function App() {
         <Card>
           <h1>Local storage unavailable</h1>
           <p role="alert">{error}</p>
-          <p>
-            No financial records were overwritten. Ensure browser storage is
-            enabled, close old tabs and reload.
-          </p>
+          <p>Nothing was overwritten. Close other Pennywise tabs and reload.</p>
           <Button onClick={() => location.reload()}>Retry</Button>
         </Card>
       </main>
@@ -425,9 +414,28 @@ export default function App() {
       <main className="startup">
         <div className="logo-mark">P</div>
         <h1>Pennywise</h1>
-        <p role="status">Opening your private financial workspace...</p>
+        <p role="status">Opening Pennywise…</p>
       </main>
     );
+  const navItems = (ids: string[]) =>
+    navigation
+      .filter((n) => ids.includes(n.id))
+      .map((n) => {
+        const active =
+          section === n.id ||
+          (n.id === "obligations" && section === "receivables");
+        return (
+          <button
+            key={n.id}
+            className={active ? "active" : ""}
+            aria-current={active ? "page" : undefined}
+            onClick={() => app.navigate(n.id)}
+          >
+            <n.icon size={19} />
+            {n.label}
+          </button>
+        );
+      });
   return (
     <Context.Provider value={app}>
       <WorkspaceSyncProvider>
@@ -453,46 +461,20 @@ export default function App() {
               }}
             >
               <span className="logo-mark">P</span>
-              <span>
-                Pennywise<small>A little wiser. Every day.</small>
-              </span>
+              <span>Pennywise</span>
             </a>
-            <span className="nav-label">YOUR WORKSPACE</span>
             <nav aria-label="Main navigation">
-              {navigationGroups.map((group) => (
-                <div className="nav-group" key={group.label}>
-                  <span className="nav-label">{group.label}</span>
-                  {navigation
-                    .filter((n) => group.ids.includes(n.id))
-                    .map((n) => (
-                      <button
-                        key={n.id}
-                        className={
-                          section === n.id ||
-                          (n.id === "obligations" && section === "receivables")
-                            ? "active"
-                            : ""
-                        }
-                        aria-current={
-                          section === n.id ||
-                          (n.id === "obligations" && section === "receivables")
-                            ? "page"
-                            : undefined
-                        }
-                        onClick={() => app.navigate(n.id)}
-                      >
-                        <n.icon size={19} />
-                        {n.label}
-                      </button>
-                    ))}
-                </div>
-              ))}
+              {navItems(mainNav)}
+              <details
+                className="nav-more"
+                open={moreOpen}
+                onToggle={(e) => setMoreOpen(e.currentTarget.open)}
+              >
+                <summary>More</summary>
+                {navItems(moreNav)}
+              </details>
+              <div className="nav-footer">{navItems(footerNav)}</div>
             </nav>
-            <div className="sidebar-footer">
-              <ShieldCheck size={21} />
-              <strong>Your money. Your device.</strong>
-              <small>Private / offline-first / no bank login</small>
-            </div>
           </aside>
           <div className="workspace">
             <header className="topbar">
@@ -504,13 +486,14 @@ export default function App() {
                 >
                   <Menu />
                 </button>
-                <span>Personal finance, thoughtfully organized</span>
               </div>
               <div className="actions">
-                <span className={`connection ${offline ? "offline" : ""}`}>
-                  {offline ? <WifiOff size={15} /> : <CircleCheck size={15} />}
-                  {offline ? "Offline / local data" : "Local & private"}
-                </span>
+                {offline && (
+                  <span className="connection offline">
+                    <WifiOff size={15} />
+                    Offline
+                  </span>
+                )}
                 {installEvent && (
                   <button
                     className="icon-button"
@@ -545,16 +528,12 @@ export default function App() {
             )}
             {state.settings.demo && (
               <div className="demo-banner">
-                DEMONSTRATION DATA / Fictional balances, rates and dates. Remove
-                demo in Settings before recording real data.
+                Demo data. Remove it in Settings before adding your own.
               </div>
             )}
             {updateReady && (
               <div className="update-banner">
-                <span>
-                  A new version is ready. Download a full backup and save open
-                  forms before reloading.
-                </span>
+                <span>A new version is ready.</span>
                 <Button secondary onClick={() => app.navigate("backup")}>
                   Backup Centre
                 </Button>
@@ -571,7 +550,7 @@ export default function App() {
             )}
             {offlineReady && (
               <div className="ready-banner" role="status">
-                Offline ready. This app can now reopen without a connection.
+                Ready to use offline.
                 <button
                   className="icon-button"
                   aria-label="Dismiss offline notice"
@@ -586,11 +565,7 @@ export default function App() {
                 <Card className="prepared-download no-print">
                   <div>
                     <strong>Your portable file is ready.</strong>
-                    <p>
-                      If the automatic download did not start, use this explicit
-                      save link. Verify the file exists before clearing browser
-                      data.
-                    </p>
+                    <p>Download didn't start? Use this link.</p>
                     <small>
                       {preparedDownload.name} / link expires in 5 minutes
                     </small>
@@ -611,30 +586,15 @@ export default function App() {
                   </button>
                 </Card>
               )}
-              {section !== "backup" && backupReminder(state).length > 0 && (
-                <div className="backup-reminder">
-                  <span>
-                    {backupReminder(state)[0]}. Keep a portable copy off this
-                    device.
-                  </span>
-                  <button
-                    className="text-button"
-                    onClick={() => app.navigate("backup")}
-                  >
-                    Download full backup
-                  </button>
-                </div>
+              {/* Overview and Backup already show backup status. */}
+              {section !== "backup" && section !== "overview" && (
+                <BackupReminder />
               )}
-              {!state.settings.setup && (
+              {!state.settings.setup && state.accounts.length === 0 && (
                 <Card className="setup">
                   <div>
-                    <span className="eyebrow">WELCOME TO PENNYWISE</span>
-                    <h2>Start with what you know.</h2>
-                    <p>
-                      Add an account and its opening balance. Then build your
-                      income, obligations and budget gradually. Nothing is
-                      assumed or mandatory.
-                    </p>
+                    <h2>Welcome to Pennywise</h2>
+                    <p>Add your first account to get started.</p>
                   </div>
                   <div className="actions">
                     <Button onClick={() => editRecord(app, "accounts")}>
@@ -659,23 +619,27 @@ export default function App() {
                         })()
                       }
                     >
-                      Continue progressively
+                      Skip for now
                     </Button>
                   </div>
                 </Card>
               )}
               <ActivePage key={section} section={section} />
               <footer className="page-footer">
-                Pennywise {APP_VERSION}. Figures are based on your records and
-                explicitly labeled assumptions. Not personalized investment
-                advice.
+                Pennywise {APP_VERSION.split(".").slice(0, 2).join(".")} ·{" "}
+                <button
+                  className="text-button"
+                  onClick={() => app.navigate("settings")}
+                >
+                  Terms
+                </button>
               </footer>
             </main>
           </div>
           <nav className="bottom-nav" aria-label="Mobile navigation">
             {navigation
               .filter((n) =>
-                ["overview", "budgets", "transactions", "forecast"].includes(
+                ["overview", "transactions", "budgets", "income"].includes(
                   n.id,
                 ),
               )

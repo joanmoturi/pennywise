@@ -1,0 +1,2 @@
+# Exact files produced by released versions; never reformat.
+tests/fixtures/backups-*/

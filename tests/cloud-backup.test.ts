@@ -1,46 +1,57 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createCloudBackup,
+  deriveWrappingKey,
   inspectCloudBackup,
   newRecoveryKey,
   rewrapCloudBackup,
 } from "../src/cloud-crypto";
 import { decodeBackup, encryptBackup } from "../src/backup";
-import { auxiliaryUpdate } from "../src/auxiliary-storage";
+import { auxiliaryRead, auxiliaryUpdate } from "../src/auxiliary-storage";
 import {
   CloudBackupController,
+  backupDue,
   backupQueue,
   cloudConfig,
   configureCloud,
+  type BackupQueue,
+  type CloudConfig,
 } from "../src/cloud-backup";
-import {
-  GoogleDriveRepository,
-  DriveError,
-  GoogleSession,
-} from "../src/google-services";
+import { DriveError, DriveBackups, type BackupFile } from "../src/drive-backup";
 import { openDatabase, Repository } from "../src/storage";
 import { fixture, tx } from "./fixtures";
 
 const passphrase = "synthetic private passphrase";
 const deviceId = "8f09e87b-e9fa-4dfe-8c34-f30f6c1a3178";
-const file = {
-  id: "synthetic-file",
-  name: "Pennywise-synthetic.encrypted.json",
-  appProperties: {
-    application: "pennywise",
-    backupId: "synthetic",
-    verified: "true",
-  },
-  createdTime: "2026-11-10T12:00:00Z",
-};
+const account = { id: "owner", email: "synthetic@example.test" };
+const DAY = 24 * 3600 * 1000;
+function backupFile(
+  id: string,
+  createdTime: string,
+  extra: Partial<BackupFile> = {},
+): BackupFile {
+  return {
+    id,
+    size: 100,
+    createdTime,
+    backupId: crypto.randomUUID(),
+    verified: true,
+    protected: false,
+    ...extra,
+  };
+}
+const file = backupFile("synthetic-file", "2026-11-10T12:00:00Z");
 beforeEach(async () => {
   await auxiliaryUpdate("cloud-config", () => ({
+    provider: "google",
     deviceId,
     owner: "owner",
-    enabled: true,
+    email: account.email,
+    frequency: "daily",
     retention: 2,
   }));
   await auxiliaryUpdate("cloud-queue", () => undefined);
+  await auxiliaryUpdate("cloud-key", () => undefined);
   vi.spyOn(navigator, "onLine", "get").mockReturnValue(true);
   vi.stubGlobal(
     "navigator",
@@ -166,37 +177,132 @@ describe("cloud authenticated encryption", () => {
     expect((await inspectCloudBackup(text, passphrase)).state).toEqual(state);
   });
 });
+describe("remembered device key", () => {
+  it("encrypts with a stored non-extractable key that the passphrase alone still opens", async () => {
+    const state = fixture();
+    const key = await deriveWrappingKey(passphrase);
+    expect(key.key.extractable).toBe(false);
+    const first = await createCloudBackup(state, key, deviceId);
+    const second = await createCloudBackup(state, key, deviceId);
+    expect(JSON.parse(first).iv).not.toEqual(JSON.parse(second).iv);
+    expect((await inspectCloudBackup(first, passphrase)).state).toEqual(state);
+    expect((await inspectCloudBackup(second, key)).state).toEqual(state);
+    await expect(
+      inspectCloudBackup(first, "wrong synthetic phrase"),
+    ).rejects.toThrow(/Cannot unlock/);
+  });
+  it("does not open backups made under another passphrase's key", async () => {
+    const other = await createCloudBackup(
+      fixture(),
+      "another synthetic passphrase",
+      deviceId,
+    );
+    await expect(
+      inspectCloudBackup(other, await deriveWrappingKey(passphrase)),
+    ).rejects.toThrow(/Cannot unlock/);
+  });
+});
+describe("backup schedule", () => {
+  const config = { frequency: "daily" } as CloudConfig;
+  const queue = (change: Partial<BackupQueue>) =>
+    ({
+      retryAt: 0,
+      latestRevision: 5,
+      verifiedRevision: 4,
+      lastSuccess: new Date(0).toISOString(),
+      ...change,
+    }) as BackupQueue;
+  const now = Date.parse("2026-12-06T12:00:00Z");
+  it("is due once the interval has passed and data changed", () => {
+    const yesterday = new Date(now - DAY).toISOString();
+    const hourAgo = new Date(now - 3600000).toISOString();
+    expect(backupDue(config, queue({ lastSuccess: yesterday }), now)).toBe(
+      true,
+    );
+    expect(backupDue(config, queue({ lastSuccess: hourAgo }), now)).toBe(false);
+    expect(
+      backupDue(
+        { frequency: "weekly" } as CloudConfig,
+        queue({ lastSuccess: yesterday }),
+        now,
+      ),
+    ).toBe(false);
+    expect(backupDue(config, queue({ lastSuccess: "" }), now)).toBe(true);
+  });
+  it("never runs when off, unchanged, or waiting to retry; always finishes a pending upload", () => {
+    expect(backupDue({ frequency: "off" } as CloudConfig, queue({}), now)).toBe(
+      false,
+    );
+    expect(backupDue(config, queue({ verifiedRevision: 5 }), now)).toBe(false);
+    expect(backupDue(config, queue({ retryAt: now + 1000 }), now)).toBe(false);
+    const pending = {
+      text: "x",
+      revision: 5,
+      backupId: deviceId,
+      owner: "owner",
+    };
+    expect(
+      backupDue(
+        config,
+        queue({ pending, lastSuccess: new Date(now).toISOString() }),
+        now,
+      ),
+    ).toBe(true);
+  });
+  it("keeps an existing Google Drive setup: same account and history, on becomes daily", async () => {
+    await auxiliaryUpdate("cloud-config", () => ({
+      deviceId,
+      owner: "google-sub",
+      enabled: true,
+      retention: 7,
+    }));
+    await auxiliaryUpdate("cloud-queue", () => ({
+      status: "verified",
+      verifiedRevision: 9,
+      lastSuccess: "2026-11-01T00:00:00Z",
+    }));
+    expect(await cloudConfig()).toMatchObject({
+      provider: "google",
+      deviceId,
+      owner: "google-sub",
+      frequency: "daily",
+      retention: 7,
+    });
+    expect((await backupQueue()).verifiedRevision).toBe(9);
+    await auxiliaryUpdate("cloud-config", () => ({
+      deviceId,
+      owner: "google-sub",
+      enabled: false,
+    }));
+    expect((await cloudConfig()).frequency).toBe("off");
+  });
+});
 async function setupController() {
   const db = await openDatabase(`TEST-cloud-${crypto.randomUUID()}`);
   const repo = new Repository(db);
   await repo.restore(fixture());
   const controller = new CloudBackupController();
-  vi.spyOn(controller.session, "driveIdentity", "get").mockReturnValue({
-    sub: "owner",
-    email: "synthetic@example.test",
-  });
-  vi.spyOn(GoogleDriveRepository.prototype, "list").mockResolvedValue([]);
+  vi.spyOn(controller.session, "account", "get").mockReturnValue(account);
+  vi.spyOn(DriveBackups.prototype, "list").mockResolvedValue([]);
   let uploaded = "";
   const upload = vi
-    .spyOn(GoogleDriveRepository.prototype, "upload")
+    .spyOn(DriveBackups.prototype, "upload")
     .mockImplementation(async (text) => {
       uploaded = text;
-      return file;
+      return { ...file, verified: false };
     });
-  vi.spyOn(GoogleDriveRepository.prototype, "download").mockImplementation(
+  vi.spyOn(DriveBackups.prototype, "download").mockImplementation(
     async () => uploaded,
   );
   const verified = vi
-    .spyOn(GoogleDriveRepository.prototype, "markVerified")
-    .mockResolvedValue();
-  const remove = vi
-    .spyOn(GoogleDriveRepository.prototype, "remove")
-    .mockResolvedValue();
-  await controller.unlock(passphrase, passphrase, repo);
+    .spyOn(DriveBackups.prototype, "markVerified")
+    .mockImplementation(async (f) => ({ ...f, verified: true }));
+  const remove = vi.spyOn(DriveBackups.prototype, "remove").mockResolvedValue();
+  await controller.setPassphrase(passphrase, passphrase, repo);
   return { db, repo, controller, upload, verified, remove };
 }
-describe("durable active-application backup engine", () => {
-  it("uploads ciphertext, downloads and authenticates before marking success; avoids unchanged automatic duplicates", async () => {
+describe("scheduled Google Drive backup engine", () => {
+  it("uploads ciphertext, downloads and authenticates before marking success; avoids unchanged duplicates", async () => {
     const { db, repo, controller, upload, verified } = await setupController();
     try {
       await controller.run(repo);
@@ -209,6 +315,38 @@ describe("durable active-application backup engine", () => {
       expect(queue.verifiedRevision).toBe((await repo.read()).revision);
       await controller.run(repo);
       expect(upload).toHaveBeenCalledTimes(1);
+    } finally {
+      db.close();
+    }
+  });
+  it("waits for the schedule after a recent backup, but Back up now runs immediately", async () => {
+    const { db, repo, controller, upload } = await setupController();
+    try {
+      await controller.run(repo);
+      await repo.update("Synthetic change", (state) =>
+        state.transactions.push(tx("income", "1")),
+      );
+      await controller.run(repo);
+      expect(upload).toHaveBeenCalledTimes(1);
+      await controller.run(repo, true);
+      expect(upload).toHaveBeenCalledTimes(2);
+    } finally {
+      db.close();
+    }
+  });
+  it("runs a due backup once the interval passes", async () => {
+    const { db, repo, controller, upload } = await setupController();
+    try {
+      await controller.run(repo);
+      await repo.update("Synthetic change", (state) =>
+        state.transactions.push(tx("income", "1")),
+      );
+      await auxiliaryUpdate("cloud-queue", (q) => ({
+        ...(q as BackupQueue),
+        lastSuccess: new Date(Date.now() - DAY - 1000).toISOString(),
+      }));
+      await controller.run(repo);
+      expect(upload).toHaveBeenCalledTimes(2);
     } finally {
       db.close();
     }
@@ -235,10 +373,8 @@ describe("durable active-application backup engine", () => {
   it("does not mark verified or prune when uploaded bytes fail integrity", async () => {
     const { db, repo, controller, verified, remove } = await setupController();
     try {
-      vi.mocked(GoogleDriveRepository.prototype.download).mockResolvedValue(
-        "{}",
-      );
-      await expect(controller.run(repo, true)).rejects.toThrow(/did not match/);
+      vi.mocked(DriveBackups.prototype.download).mockResolvedValue("{}");
+      await expect(controller.run(repo, true)).rejects.toThrow(/didn't match/);
       expect((await backupQueue()).pending).toBeDefined();
       expect(verified).not.toHaveBeenCalled();
       expect(remove).not.toHaveBeenCalled();
@@ -263,39 +399,66 @@ describe("durable active-application backup engine", () => {
       db.close();
     }
   });
-  it("discovers pending revisions after restart while preserving local offline operation", async () => {
+  it("remembers the key after restart, and needs a Google sign-in rather than the passphrase", async () => {
     const { db, repo, controller, upload } = await setupController();
     try {
       await controller.run(repo);
       await repo.update("Synthetic offline write", (state) =>
         state.transactions.push(tx("income", "1")),
       );
-      controller.lock();
       const restarted = new CloudBackupController();
-      const restartedIdentity = vi
-        .spyOn(restarted.session, "driveIdentity", "get")
+      const signedIn = vi
+        .spyOn(restarted.session, "account", "get")
         .mockReturnValue(undefined);
-      await restarted.run(repo);
+      await restarted.run(repo, true).catch(() => undefined);
       expect((await backupQueue()).status).toBe("authorization required");
-      expect((await cloudConfig()).enabled).toBe(true);
-      restartedIdentity.mockReturnValue({
-        sub: "owner",
-        email: "synthetic@example.test",
-      });
-      await restarted.run(repo);
-      expect((await backupQueue()).status).toBe("encryption required");
-      expect((await cloudConfig()).enabled).toBe(true);
+      expect(restarted.unlocked).toBe(true);
+      signedIn.mockReturnValue(account);
+      await restarted.run(repo, true);
+      expect((await backupQueue()).status).toBe("verified");
+      expect(upload).toHaveBeenCalledTimes(2);
       expect((await repo.read()).transactions).toHaveLength(1);
-      expect(upload).toHaveBeenCalledTimes(1);
     } finally {
       db.close();
     }
   });
-  it("does not retry permanent authorization failures or upload to another account", async () => {
+  it("stores only a non-extractable key, never the passphrase", async () => {
+    const { db } = await setupController();
+    try {
+      const stored = await auxiliaryRead<{ password: { key: CryptoKey } }>(
+        "cloud-key",
+        undefined as never,
+      );
+      expect(stored.password.key.extractable).toBe(false);
+      expect(JSON.stringify(stored)).not.toContain(passphrase);
+    } finally {
+      db.close();
+    }
+  });
+  it("requires the existing passphrase when Drive already has backups", async () => {
+    const { db, repo, controller } = await setupController();
+    try {
+      const existing = await createCloudBackup(fixture(), passphrase, deviceId);
+      vi.mocked(DriveBackups.prototype.list).mockResolvedValue([file]);
+      vi.mocked(DriveBackups.prototype.download).mockResolvedValue(existing);
+      await expect(
+        controller.setPassphrase(
+          "different synthetic phrase",
+          "different synthetic phrase",
+          repo,
+        ),
+      ).rejects.toThrow(/existing Google Drive backups/);
+      await controller.setPassphrase(passphrase, passphrase, repo);
+      expect(controller.unlocked).toBe(true);
+    } finally {
+      db.close();
+    }
+  });
+  it("does not retry authorization failures or upload to another account", async () => {
     const { db, repo, controller, upload } = await setupController();
     try {
-      vi.spyOn(controller.session, "driveIdentity", "get").mockReturnValue({
-        sub: "other",
+      vi.spyOn(controller.session, "account", "get").mockReturnValue({
+        id: "other",
         email: "other@example.test",
       });
       await controller.run(repo);
@@ -305,13 +468,13 @@ describe("durable active-application backup engine", () => {
       db.close();
     }
   });
-  it("disabled automatic backup and locked encryption never upload", async () => {
+  it("backup turned off and a forgotten key never upload", async () => {
     const { db, repo, controller, upload } = await setupController();
     try {
-      await configureCloud({ enabled: false });
+      await configureCloud({ frequency: "off" });
       await controller.run(repo);
       expect(upload).not.toHaveBeenCalled();
-      controller.lock();
+      await controller.forgetKeys();
       await controller.run(repo, true);
       expect((await backupQueue()).status).toBe("encryption required");
       expect(upload).not.toHaveBeenCalled();
@@ -319,20 +482,30 @@ describe("durable active-application backup engine", () => {
       db.close();
     }
   });
-  it("retains recent, monthly and protected versions and only prunes after verification", async () => {
+  it("adds a recovery key that opens every later backup", async () => {
+    const { db, repo, controller, upload } = await setupController();
+    try {
+      const recovery = newRecoveryKey();
+      await controller.addRecoveryKey(recovery);
+      await controller.run(repo, true);
+      const text = upload.mock.calls[0][0];
+      expect((await inspectCloudBackup(text, recovery, true)).state).toEqual(
+        await repo.read().then((s) => ({ ...s, revision: s.revision })),
+      );
+    } finally {
+      db.close();
+    }
+  });
+  it("retains recent, monthly and manual versions and only prunes after verification", async () => {
     const { db, repo, controller, verified, remove } = await setupController();
     try {
-      vi.mocked(GoogleDriveRepository.prototype.list).mockResolvedValue([
+      vi.mocked(DriveBackups.prototype.list).mockResolvedValue([
         file,
-        { ...file, id: "recent", createdTime: "2026-11-09T12:00:00Z" },
-        { ...file, id: "monthly", createdTime: "2026-10-30T12:00:00Z" },
-        { ...file, id: "prunable", createdTime: "2026-10-20T12:00:00Z" },
-        {
-          ...file,
-          id: "protected",
-          createdTime: "2026-10-10T12:00:00Z",
-          appProperties: { ...file.appProperties, protected: "true" },
-        },
+        backupFile("recent", "2026-11-09T12:00:00Z"),
+        backupFile("monthly", "2026-10-30T12:00:00Z"),
+        backupFile("prunable", "2026-10-20T12:00:00Z"),
+        backupFile("manual", "2026-10-10T12:00:00Z", { protected: true }),
+        backupFile("unverified", "2026-10-05T12:00:00Z", { verified: false }),
       ]);
       await controller.run(repo);
       expect(remove.mock.calls.map(([file]) => file.id)).toEqual(["prunable"]);
@@ -346,10 +519,10 @@ describe("durable active-application backup engine", () => {
   it("pruning failure never converts a verified upload into a failed backup", async () => {
     const { db, repo, controller, remove } = await setupController();
     try {
-      vi.mocked(GoogleDriveRepository.prototype.list).mockResolvedValue([
+      vi.mocked(DriveBackups.prototype.list).mockResolvedValue([
         file,
-        { ...file, id: "recent", createdTime: "2026-11-09T12:00:00Z" },
-        { ...file, id: "old", createdTime: "2026-11-08T12:00:00Z" },
+        backupFile("recent", "2026-11-09T12:00:00Z"),
+        backupFile("old", "2026-11-08T12:00:00Z"),
       ]);
       remove.mockRejectedValue(new Error("quota"));
       await controller.run(repo);
@@ -358,18 +531,5 @@ describe("durable active-application backup engine", () => {
     } finally {
       db.close();
     }
-  });
-  it("sign-out is independent of Drive and never changes local records", async () => {
-    const session = new GoogleSession();
-    session.identity = {
-      sub: "synthetic",
-      email: "synthetic@example.test",
-      expiresAt: Date.now() + 10000,
-    };
-    const disconnect = vi.spyOn(session, "disconnectDrive");
-    session.signOut();
-    expect(session.identity).toBeUndefined();
-    expect(disconnect).not.toHaveBeenCalled();
-    expect((await cloudConfig()).owner).toBe("owner");
   });
 });

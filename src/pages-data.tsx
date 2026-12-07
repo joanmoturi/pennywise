@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Download, Upload, ShieldCheck, Database } from "lucide-react";
+import { Download, Upload, Database } from "lucide-react";
 import { useApp } from "./context";
 import {
   today,
@@ -13,7 +13,7 @@ import { reports } from "./reports";
 import { summary, accountBalance } from "./engine";
 import { editRecord } from "./forms";
 import { download } from "./storage";
-import { decodeBackup, encryptBackup, fullBackup } from "./backup";
+import { fullBackup } from "./backup";
 import { backupFilename } from "./pages-backup";
 import { demoState } from "./demo";
 import {
@@ -26,6 +26,8 @@ import {
 } from "./import";
 import { AccountsPage } from "./pages-records";
 import { PrivacySupportPanel } from "./privacy-support-ui";
+import { BackupHealthCard } from "./backup-health-ui";
+import { TermsText } from "./terms-ui";
 import {
   PageHead,
   Card,
@@ -51,7 +53,7 @@ export function ReportsPage() {
     <>
       <PageHead
         title="Reports & insight"
-        subtitle="Actual ledger records in your selected period. Current balance snapshots are labeled separately."
+        subtitle="Your records for the selected period."
         action={
           <Button secondary onClick={() => window.print()}>
             Print / save PDF
@@ -277,12 +279,7 @@ export function StatementImport() {
         </h3>
         <Badge>Local CSV only</Badge>
       </div>
-      <p>
-        Preview, map columns, classify ambiguous credits, then approve.
-        Transfers, borrowed business money and loan recoveries must not be
-        imported as earned income. Matching is conservative: exact duplicates
-        are blocked.
-      </p>
+      <p>Upload a statement, check the rows, then import.</p>
       <label>
         Statement CSV
         <input
@@ -523,13 +520,7 @@ export function StatementImport() {
             after selected entries:{" "}
             <strong>{formatMoney(projected, s.settings.currency)}</strong>.
           </p>
-          <p className="notice">
-            Compare this balance with the bank statement, including opening
-            balances and omitted rows. Same-date / same-amount entries with
-            different descriptions may still be duplicates; reconcile them
-            manually. Link repayments to obligations. Future dates and invalid
-            debit/credit combinations are rejected.
-          </p>
+          <p className="notice">Check this matches your bank statement.</p>
           <Button
             disabled={!selected.length}
             onClick={() =>
@@ -556,13 +547,7 @@ export function StatementImport() {
 export function SettingsPage() {
   const app = useApp();
   const s = app.state;
-  const [password, setPassword] = useState("");
-  const [restore, setRestore] = useState<State>();
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [storageStatus, setStorageStatus] = useState(
-    "Checking browser storage...",
-  );
+  const [storageStatus, setStorageStatus] = useState("Checking…");
   useEffect(() => {
     let active = true;
     void (async () => {
@@ -576,107 +561,20 @@ export function SettingsPage() {
         const quota = estimate?.quota;
         setStorageStatus(
           usage !== undefined && quota
-            ? `This origin uses about ${(usage / 1048576).toFixed(1)} MB of ${(quota / 1048576).toFixed(0)} MB available. ${usage / quota >= 0.8 ? "Storage is running low. Export a full backup." : ""} ${persistent ? "Persistent storage is granted." : "Storage may be evicted; keep independent backups."}`
-            : "Storage estimates are unavailable. Keep independent full backups.",
+            ? `Using ${(usage / 1048576).toFixed(1)} MB of ${(quota / 1048576).toFixed(0)} MB.${usage / quota >= 0.8 ? " Storage is almost full; back up now." : ""}${persistent ? " Your browser will keep this data." : ""}`
+            : "Storage details aren't available.",
         );
       } catch {
-        if (active)
-          setStorageStatus(
-            "Storage status is unavailable. Keep independent full backups.",
-          );
+        if (active) setStorageStatus("Storage details aren't available.");
       }
     })();
     return () => {
       active = false;
     };
   }, []);
-  async function backup(encrypted: boolean) {
-    setBusy(true);
-    setError("");
-    try {
-      const snapshot = await app.repo.read();
-      download(
-        backupFilename().replace(
-          ".json",
-          encrypted ? ".encrypted.json" : ".json",
-        ),
-        encrypted
-          ? await encryptBackup(snapshot, password)
-          : await fullBackup(snapshot),
-      );
-      setPassword("");
-      app.notify("Backup exported. Keep it in a private, safe location.");
-    } catch (e) {
-      setError(errorMessage(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-  async function importBackup(file: File) {
-    setError("");
-    setBusy(true);
-    setRestore(undefined);
-    try {
-      if (file.size > 50_000_000) throw new Error("Backup limit is 50 MB");
-      setRestore(await decodeBackup(await file.text(), password));
-      setPassword("");
-    } catch (e) {
-      setError(errorMessage(e));
-    } finally {
-      setBusy(false);
-    }
-  }
   return (
     <>
-      <PageHead
-        title="Private by design"
-        subtitle="Local-first records with optional encrypted cloud features. Keep independent backups before resetting or changing browsers."
-      />
-      <Card>
-        <div className="card-head">
-          <h3>
-            <ShieldCheck size={19} />
-            Privacy & local storage
-          </h3>
-          <Badge>Offline-first</Badge>
-        </div>
-        <p>
-          Core data lives in IndexedDB in this browser profile. No bank
-          credentials are needed. Cloud sync and Google Drive backup are
-          optional and send encrypted snapshots only after you connect and
-          authorize them. Local data is not application-encrypted at rest:
-          protect your device and browser profile. Private browsing, clearing
-          site data or storage eviction can erase records.
-        </p>
-        <Button
-          secondary
-          onClick={() => {
-            void (async () => {
-              try {
-                const granted = await navigator.storage?.persist?.();
-                if (granted)
-                  setStorageStatus(
-                    "Persistent storage is granted. Keep independent full backups; clearing site data still removes records.",
-                  );
-                app.notify(
-                  granted
-                    ? "Persistent storage granted by your browser"
-                    : "Persistence was not granted. Continue making backups.",
-                );
-              } catch {
-                app.notify(
-                  "Storage persistence is unavailable in this browser",
-                );
-              }
-            })();
-          }}
-        >
-          <Database size={16} />
-          Request persistent storage
-        </Button>
-        <p role="status">{storageStatus}</p>
-      </Card>
-      <PrivacySupportPanel />
+      <PageHead title="Settings" />
       <div className="grid two">
         <Card>
           <h3>Preferences</h3>
@@ -695,7 +593,7 @@ export function SettingsPage() {
                     s.bonds.length
                   )
                     throw new Error(
-                      "Currency cannot change after financial records exist; no exchange conversion is implemented",
+                      "Currency can't change once you have records.",
                     );
                   s.settings.currency = currency;
                 });
@@ -723,7 +621,7 @@ export function SettingsPage() {
             </select>
           </label>
           <label>
-            Allowance horizon when no confirmed payment is scheduled
+            Allowance days (when no payday is set)
             <input
               type="number"
               min={1}
@@ -738,114 +636,13 @@ export function SettingsPage() {
               }}
             />
           </label>
-          <p>
-            Locale en-KE / timezone Africa/Nairobi. All accounts use one
-            configured currency; no implicit currency conversion.
-          </p>
         </Card>
-        <Card>
-          <h3>Backup & restore</h3>
-          <p>
-            JSON includes all records and receipts. Unencrypted exports contain
-            private financial information. Encrypted backups use
-            password-derived AES-256-GCM through browser Web Crypto; passphrases
-            are never persisted.
-          </p>
-          <label>
-            Backup / restore passphrase (12+ characters)
-            <input
-              type="password"
-              autoComplete="new-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
-          </label>
-          <div className="actions">
-            <Button
-              secondary
-              disabled={busy}
-              onClick={() => void backup(false)}
-            >
-              <Download size={16} />
-              Export JSON
-            </Button>
-            <Button disabled={busy} onClick={() => void backup(true)}>
-              Encrypted backup
-            </Button>
-          </div>
-          <label>
-            Restore JSON backup
-            <input
-              aria-label="Restore backup"
-              type="file"
-              accept=".json,application/json"
-              disabled={busy}
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (file) void importBackup(file);
-                e.target.value = "";
-              }}
-            />
-          </label>
-          {error && (
-            <div className="error" role="alert">
-              {error}
-            </div>
-          )}
-          {restore && (
-            <div className="notice">
-              <strong>Validated restore preview</strong>
-              <p>
-                {restore.accounts.length} accounts /{" "}
-                {restore.transactions.length} transactions /{" "}
-                {restore.bonds.length} bonds. Currency{" "}
-                {restore.settings.currency}.{" "}
-                {restore.settings.demo ? "DEMONSTRATION DATA" : "Personal data"}
-              </p>
-              <Button
-                onClick={() =>
-                  app.confirm(
-                    "Replace current financial records?",
-                    "Export a backup first. This replaces, not merges, current records. IDs, amounts and references have been validated.",
-                    async () => {
-                      const data = restore;
-                      download(
-                        backupFilename(true),
-                        await fullBackup(await app.repo.read()),
-                      );
-                      await app.mutate("Restore validated backup", (s) => {
-                        const audit = s.audit;
-                        const ids = new Set(audit.map((a) => a.id));
-                        Object.assign(s, structuredClone(data));
-                        s.audit = [
-                          ...audit,
-                          ...data.audit.filter((r) => !ids.has(r.id)),
-                        ];
-                      });
-                      setRestore(undefined);
-                    },
-                  )
-                }
-              >
-                Confirm restore
-              </Button>
-            </div>
-          )}
-          <small>
-            Lost passphrases cannot be recovered. Test a backup before relying
-            on it.
-          </small>
-        </Card>
+        <BackupHealthCard />
       </div>
       <AccountsPage />
       <StatementImport />
       <Card>
-        <h3>Progressive setup</h3>
-        <p>
-          Configure accounts and opening balances, then obligations,
-          receivables, bonds, essential bills and budget limits at your own
-          pace.
-        </p>
+        <h3>Set up</h3>
         <div className="actions">
           <AddButton onClick={() => editRecord(app, "accounts")}>
             Add account
@@ -861,26 +658,46 @@ export function SettingsPage() {
           </Button>
         </div>
       </Card>
-      <Card>
-        <h3>Install & updates</h3>
+      <PrivacySupportPanel />
+      <details className="card">
+        <summary>Storage on this device</summary>
+        <p role="status">{storageStatus}</p>
+        <Button
+          secondary
+          onClick={() => {
+            void (async () => {
+              try {
+                const granted = await navigator.storage?.persist?.();
+                if (granted)
+                  setStorageStatus("Your browser will keep Pennywise's data.");
+                app.notify(
+                  granted
+                    ? "Your browser will keep Pennywise's data"
+                    : "Your browser didn't allow this. Keep backing up.",
+                );
+              } catch {
+                app.notify("Not available in this browser");
+              }
+            })();
+          }}
+        >
+          <Database size={16} />
+          Ask browser to keep my data
+        </Button>
+      </details>
+      <details className="card">
+        <summary>Install the app</summary>
         <p>
-          Open the HTTPS deployment in Android Chrome, then use the browser
-          menu's Install app / Add to Home screen option. Visit once online and
-          wait for the offline-ready notice. Updates are offered with a reload
-          button; no financial records are erased by application-shell updates.
+          In Chrome on Android, open the menu and choose Install app (or Add to
+          Home screen).
         </p>
-        <small>
-          localhost works for development. Production service workers require
-          HTTPS. Clearing site data removes both offline cache and financial
-          records.
-        </small>
-      </Card>
-      <Card>
-        <h3>Local change history</h3>
-        <p>
-          Revision history is for traceability, not a tamper-proof accounting
-          audit or an undo system. Restore backups to recover old records.
-        </p>
+      </details>
+      <details className="card" id="terms">
+        <summary>Terms</summary>
+        <TermsText />
+      </details>
+      <details className="card">
+        <summary>Change history</summary>
         <Table headers={["Revision", "Time", "Action", "Changed records"]}>
           {s.audit
             .slice(-30)
@@ -900,13 +717,10 @@ export function SettingsPage() {
               </tr>
             ))}
         </Table>
-      </Card>
+      </details>
       <Card className="danger-zone">
-        <h3>Demonstration & reset</h3>
-        <p>
-          Demonstration amounts, rates and dates are fictional and visibly
-          labeled. Never mix demonstration data with personal records.
-        </p>
+        <h3>Demo & reset</h3>
+        <p>Reset deletes all your data on this device.</p>
         <div className="actions">
           <Button
             secondary

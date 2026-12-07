@@ -30,6 +30,7 @@ interface GoogleLibrary {
         client_id: string;
         scope: string;
         include_granted_scopes: boolean;
+        hint?: string;
         callback: (r: TokenResponse) => void;
         error_callback: (error: { type: string }) => void;
       }): { requestAccessToken(options: { prompt: string }): void };
@@ -212,7 +213,8 @@ export class GoogleSession {
       ? { sub: this.token.owner, email: this.token.email }
       : undefined;
   }
-  async connectDrive(): Promise<void> {
+  /** With `hint` (a returning user's email) Google can skip the account chooser. */
+  async connectDrive(hint?: string): Promise<void> {
     const library = await googleLibrary();
     const generation = ++this.driveGeneration;
     const token = await new Promise<TokenResponse>((resolve, reject) => {
@@ -220,6 +222,7 @@ export class GoogleSession {
         client_id: GOOGLE_CLIENT_ID,
         scope: `${DRIVE_SCOPE} openid email`,
         include_granted_scopes: false,
+        ...(hint ? { hint } : {}),
         callback: resolve,
         error_callback: (error) =>
           reject(
@@ -229,7 +232,7 @@ export class GoogleSession {
             ),
           ),
       });
-      client.requestAccessToken({ prompt: "select_account" });
+      client.requestAccessToken({ prompt: hint ? "" : "select_account" });
     });
     if (
       !token.access_token ||

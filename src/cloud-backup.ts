@@ -2,20 +2,34 @@ import { z } from "zod";
 import { auxiliaryRead, auxiliaryUpdate } from "./auxiliary-storage";
 import {
   createCloudBackup,
+  deriveWrappingKey,
   inspectCloudBackup,
   cloudEnvelopeSchema,
+  type WrappingKey,
 } from "./cloud-crypto";
 import {
   DriveError,
-  GoogleDriveRepository,
-  GoogleSession,
-} from "./google-services";
+  DriveBackups,
+  DriveSession,
+  type BackupFile,
+} from "./drive-backup";
 import type { Repository } from "./storage";
 
+export const FREQUENCIES = ["off", "daily", "weekly", "monthly"] as const;
+export type Frequency = (typeof FREQUENCIES)[number];
+const DAY = 24 * 3600 * 1000;
+export const FREQUENCY_MS: Record<Exclude<Frequency, "off">, number> = {
+  daily: DAY,
+  weekly: 7 * DAY,
+  monthly: 30 * DAY,
+};
+
 const configSchema = z.object({
+  provider: z.literal("google"),
   deviceId: z.string().uuid(),
   owner: z.string().default(""),
-  enabled: z.boolean().default(false),
+  email: z.string().default(""),
+  frequency: z.enum(FREQUENCIES).default("off"),
   retention: z.number().int().min(2).max(100).default(10),
 });
 const queueSchema = z.object({
@@ -51,14 +65,27 @@ const queueSchema = z.object({
 });
 export type CloudConfig = z.infer<typeof configSchema>;
 export type BackupQueue = z.infer<typeof queueSchema>;
+
 export async function cloudConfig(): Promise<CloudConfig> {
-  return auxiliaryUpdate("cloud-config", (value) =>
-    configSchema.parse(value ?? { deviceId: crypto.randomUUID() }),
-  );
+  return auxiliaryUpdate("cloud-config", (value) => {
+    const previous = (value ?? {}) as Partial<CloudConfig> & {
+      enabled?: boolean;
+    };
+    if (previous.provider === "google") return configSchema.parse(previous);
+    // Before schedules, backup was on/off. Keep the linked account; "on" becomes daily.
+    return configSchema.parse({
+      provider: "google",
+      deviceId: previous.deviceId ?? crypto.randomUUID(),
+      owner: previous.owner ?? "",
+      frequency: previous.enabled ? "daily" : "off",
+      ...(previous.retention ? { retention: previous.retention } : {}),
+    });
+  });
 }
 export async function configureCloud(
-  change: Partial<Omit<CloudConfig, "deviceId">>,
+  change: Partial<Omit<CloudConfig, "deviceId" | "provider">>,
 ) {
+  await cloudConfig();
   return auxiliaryUpdate("cloud-config", (value) =>
     configSchema.parse({ ...(value as CloudConfig), ...change }),
   );
@@ -73,17 +100,57 @@ async function updateQueue(change: Partial<BackupQueue>) {
     queueSchema.parse({ ...queueSchema.parse(value ?? {}), ...change }),
   );
 }
+
+/** Whether the schedule calls for a backup now. Unchanged data never re-uploads. */
+export function backupDue(
+  config: CloudConfig,
+  queue: BackupQueue,
+  now = Date.now(),
+): boolean {
+  if (config.frequency === "off" || queue.retryAt > now) return false;
+  if (queue.pending) return true;
+  if (queue.latestRevision === queue.verifiedRevision) return false;
+  const last = Date.parse(queue.lastSuccess);
+  return !Number.isFinite(last) || now - last >= FREQUENCY_MS[config.frequency];
+}
+
+interface StoredKeys {
+  password: WrappingKey;
+  recovery?: WrappingKey;
+}
+const isKey = (value: unknown): value is WrappingKey =>
+  typeof value === "object" &&
+  value !== null &&
+  (value as WrappingKey).key instanceof CryptoKey &&
+  typeof (value as WrappingKey).salt === "string";
+
 export class CloudBackupController {
-  readonly session = new GoogleSession();
-  private password = "";
-  private recovery = "";
+  readonly session = new DriveSession();
+  private keys?: StoredKeys;
   private running = false;
+  /** True when this device holds the backup encryption key. */
   get unlocked() {
-    return Boolean(this.password);
+    return Boolean(this.keys);
   }
-  lock() {
-    this.password = "";
-    this.recovery = "";
+  get hasRecoveryKey() {
+    return Boolean(this.keys?.recovery);
+  }
+  async loadKeys(): Promise<boolean> {
+    const stored = await auxiliaryRead<unknown>("cloud-key", undefined);
+    const keys = stored as Partial<StoredKeys> | undefined;
+    this.keys =
+      keys && isKey(keys.password)
+        ? {
+            password: keys.password,
+            ...(isKey(keys.recovery) ? { recovery: keys.recovery } : {}),
+          }
+        : undefined;
+    return this.unlocked;
+  }
+  /** Removes the remembered key from this device. Backups in Drive are unaffected. */
+  async forgetKeys() {
+    this.keys = undefined;
+    await auxiliaryUpdate("cloud-key", () => undefined);
   }
   async retryAfterAuthorization() {
     await updateQueue({
@@ -93,44 +160,76 @@ export class CloudBackupController {
       status: "pending",
     });
   }
-  async unlock(
+  private async repository(): Promise<DriveBackups> {
+    const config = await cloudConfig();
+    if (!config.owner || this.session.account?.id !== config.owner)
+      throw new DriveError(
+        "authorization",
+        "Sign in to Google Drive to continue backing up.",
+      );
+    return new DriveBackups(this.session, config.owner);
+  }
+  async files(): Promise<BackupFile[]> {
+    return (await this.repository()).list();
+  }
+  async downloadFile(file: BackupFile): Promise<string> {
+    return (await this.repository()).download(file);
+  }
+  /** Opens a downloaded backup with the remembered key, or a typed passphrase/recovery key. */
+  async open(text: string, secret?: string, useRecovery = false) {
+    if (secret) return inspectCloudBackup(text, secret, useRecovery);
+    if (!this.keys) throw new Error("Enter your backup passphrase");
+    return inspectCloudBackup(text, this.keys.password);
+  }
+  /**
+   * Sets the passphrase once for this device. If Drive already has backups, the
+   * passphrase must open the newest one so all backups stay under one passphrase.
+   */
+  async setPassphrase(
     password: string,
     confirmation: string,
     repo: Repository,
-    recovery = "",
   ) {
-    if (password !== confirmation) throw new Error("Passphrases do not match");
-    const config = await cloudConfig();
-    if (!config.owner || this.session.driveIdentity?.sub !== config.owner)
-      throw new Error(
-        "Connect and confirm your backup Google Drive account first",
-      );
-    const drive = new GoogleDriveRepository(this.session, config.owner);
-    const files = await drive.list();
-    const latest = files.find((f) => f.appProperties.verified === "true");
+    if (password !== confirmation) throw new Error("Passphrases don't match");
+    if (password.length < 12) throw new Error("Use at least 12 characters");
+    const drive = await this.repository();
+    const latest = (await drive.list()).find((f) => f.verified);
     if (latest)
-      await inspectCloudBackup(await drive.download(latest), password);
+      await inspectCloudBackup(await drive.download(latest), password).catch(
+        () => {
+          throw new Error(
+            "That passphrase doesn't open your existing Google Drive backups. Use the passphrase you chose before.",
+          );
+        },
+      );
+    const keys: StoredKeys = { password: await deriveWrappingKey(password) };
+    const config = await cloudConfig();
     const test = await createCloudBackup(
       await repo.read(),
-      password,
+      keys.password,
       config.deviceId,
-      recovery || undefined,
     );
     await inspectCloudBackup(test, password);
-    if (recovery) await inspectCloudBackup(test, recovery, true);
-    this.password = password;
-    this.recovery = recovery;
+    await auxiliaryUpdate("cloud-key", () => keys);
+    this.keys = keys;
     await updateQueue({ retryAt: 0, message: "", status: "pending" });
+  }
+  /** Adds a recovery key to every future backup. Returns the key to show the user once. */
+  async addRecoveryKey(recovery: string) {
+    if (!this.keys) throw new Error("Set a backup passphrase first");
+    const keys: StoredKeys = {
+      ...this.keys,
+      recovery: await deriveWrappingKey(recovery),
+    };
+    await auxiliaryUpdate("cloud-key", () => keys);
+    this.keys = keys;
   }
   async reconcile(repo: Repository): Promise<BackupQueue> {
     const state = await repo.read();
     return updateQueue({ latestRevision: state.revision });
   }
-  async run(
-    repo: Repository,
-    manual = false,
-    protectedBackup = false,
-  ): Promise<void> {
+  /** Runs a backup if one is due, or always when `manual` (Back up now). */
+  async run(repo: Repository, manual = false): Promise<void> {
     if (this.running) return;
     this.running = true;
     try {
@@ -138,7 +237,7 @@ export class CloudBackupController {
         await updateQueue({
           status: "failed",
           message:
-            "This browser lacks safe cross-tab backup locking. Use manual encrypted downloads.",
+            "This browser can't run automatic backups. Download a copy instead.",
           retryAt: Number.MAX_SAFE_INTEGER,
         });
         return;
@@ -150,39 +249,37 @@ export class CloudBackupController {
           if (!lock) return;
           const config = await cloudConfig();
           let queue = await this.reconcile(repo);
-          if (
-            !manual &&
-            (!config.enabled ||
-              queue.retryAt > Date.now() ||
-              (!queue.pending &&
-                queue.latestRevision === queue.verifiedRevision))
-          )
-            return;
+          if (!manual && !backupDue(config, queue)) return;
           if (!navigator.onLine) {
             await updateQueue({
               status: "pending",
-              message: "Waiting for internet. Local changes are safe.",
+              message: "Waiting for internet.",
             });
             return;
           }
-          if (
-            !config.owner ||
-            this.session.driveIdentity?.sub !== config.owner
-          ) {
-            await updateQueue({
-              status: "authorization required",
-              message: "Google Drive needs reconnection",
-            });
-            return;
-          }
-          if (!this.password) {
+          if (!this.keys) await this.loadKeys();
+          if (!this.keys) {
             await updateQueue({
               status: "encryption required",
-              message: "Unlock encryption to back up local changes",
+              message: "Set your backup passphrase.",
             });
             return;
           }
-          const drive = new GoogleDriveRepository(this.session, config.owner);
+          let drive: DriveBackups;
+          try {
+            drive = await this.repository();
+          } catch (error) {
+            await updateQueue({
+              status: "authorization required",
+              message:
+                error instanceof DriveError
+                  ? error.message
+                  : "Sign in to Google Drive to continue backing up.",
+            });
+            if (manual) throw error;
+            return;
+          }
+          const keys = this.keys;
           await updateQueue({
             lastAttempt: new Date().toISOString(),
             message: "",
@@ -191,17 +288,17 @@ export class CloudBackupController {
             if (queue.pending && queue.pending.owner !== config.owner)
               throw new DriveError(
                 "permanent",
-                "Pending backup belongs to a different Google Drive account. Reconnect that account.",
+                "A waiting backup belongs to a different Google account.",
               );
             if (!queue.pending) {
               const snapshot = await repo.read();
               const text = await createCloudBackup(
                 snapshot,
-                this.password,
+                keys.password,
                 config.deviceId,
-                this.recovery || undefined,
+                keys.recovery,
               );
-              await inspectCloudBackup(text, this.password);
+              await inspectCloudBackup(text, keys.password);
               const envelope = cloudEnvelopeSchema.parse(JSON.parse(text));
               queue = await updateQueue({
                 pending: {
@@ -215,20 +312,18 @@ export class CloudBackupController {
             }
             const pending = queue.pending!;
             await updateQueue({ status: "uploading" });
-            const file = await drive.upload(
-              pending.text,
-              pending.backupId,
-              protectedBackup,
-            );
+            const uploaded = await drive.upload(pending.text, pending.backupId);
             await updateQueue({ status: "uploaded" });
-            const downloaded = await drive.download(file);
+            const downloaded = await drive.download(uploaded);
             if (downloaded !== pending.text)
               throw new DriveError(
                 "permanent",
-                "Uploaded backup did not match. Earlier backups are retained.",
+                "The uploaded backup didn't match. Earlier backups are kept.",
               );
-            await inspectCloudBackup(downloaded, this.password);
-            await drive.markVerified(file);
+            await inspectCloudBackup(downloaded, keys.password);
+            const file = uploaded.verified
+              ? uploaded
+              : await drive.markVerified(uploaded);
             await updateQueue({
               status: "verified",
               verifiedRevision: pending.revision,
@@ -240,61 +335,30 @@ export class CloudBackupController {
               retryAt: 0,
               message: "",
             });
-            try {
-              const files = await drive.list();
-              const verified = files.filter(
-                (f) => f.appProperties.verified === "true",
-              );
-              const retained = new Set(
-                verified.slice(0, config.retention).map((f) => f.id),
-              );
-              // Retain one older snapshot per month in addition to the recent window.
-              const months = new Set<string>();
-              for (const old of verified) {
-                const month = old.createdTime?.slice(0, 7);
-                if (month && !months.has(month)) {
-                  months.add(month);
-                  retained.add(old.id);
-                }
-              }
-              for (const old of verified) {
-                if (this.session.driveIdentity?.sub !== config.owner) break;
-                if (
-                  old.id !== file.id &&
-                  old.appProperties.protected !== "true" &&
-                  !retained.has(old.id)
-                )
-                  await drive.remove(old);
-              }
-            } catch {
-              await updateQueue({
-                message:
-                  "Backed up and verified. Some older snapshots could not be pruned; all are retained safely.",
-              });
-            }
+            await this.prune(drive, file, config.retention).catch(() => {
+              /* A failed clean-up leaves extra copies; the new backup is still good. */
+            });
             await this.reconcile(repo);
           } catch (error) {
             const current = await backupQueue();
-            const transient =
-              error instanceof DriveError && error.kind === "transient";
-            const authorization =
-              error instanceof DriveError && error.kind === "authorization";
+            const kind = error instanceof DriveError ? error.kind : "";
             const attempts = current.attempts + 1;
+            const retry = kind === "transient" && attempts < 8;
             await updateQueue({
-              status: authorization
-                ? "authorization required"
-                : transient && attempts < 8
-                  ? "retry scheduled"
-                  : "failed",
+              status:
+                kind === "authorization"
+                  ? "authorization required"
+                  : retry
+                    ? "retry scheduled"
+                    : "failed",
               attempts,
-              retryAt:
-                transient && attempts < 8
-                  ? Date.now() + Math.min(3600000, 30000 * 2 ** (attempts - 1))
-                  : Number.MAX_SAFE_INTEGER,
+              retryAt: retry
+                ? Date.now() + Math.min(3600000, 30000 * 2 ** (attempts - 1))
+                : Number.MAX_SAFE_INTEGER,
               message:
                 error instanceof DriveError
                   ? error.message
-                  : "Backup could not be completed. Pending work and earlier backups are retained. Retry or check configuration.",
+                  : "Backup didn't finish. Nothing was lost; try again.",
             });
             if (manual) throw error;
           }
@@ -303,6 +367,26 @@ export class CloudBackupController {
     } finally {
       this.running = false;
     }
+  }
+  /** Keeps the newest `retention` backups, one per older month, and manual ones. */
+  private async prune(
+    drive: DriveBackups,
+    latest: BackupFile,
+    retention: number,
+  ) {
+    const verified = (await drive.list()).filter((f) => f.verified);
+    const keep = new Set(verified.slice(0, retention).map((f) => f.id));
+    const months = new Set<string>();
+    for (const file of verified) {
+      const month = file.createdTime.slice(0, 7);
+      if (month && !months.has(month)) {
+        months.add(month);
+        keep.add(file.id);
+      }
+    }
+    for (const file of verified)
+      if (file.id !== latest.id && !file.protected && !keep.has(file.id))
+        await drive.remove(file);
   }
 }
 export const cloudBackup = new CloudBackupController();

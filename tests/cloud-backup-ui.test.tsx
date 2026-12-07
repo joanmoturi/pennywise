@@ -1,203 +1,220 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { CloudBackupPanel } from "../src/cloud-backup-ui";
+import { DriveBackupPanel } from "../src/cloud-backup-ui";
 import { cloudBackup, cloudConfig } from "../src/cloud-backup";
-import { GoogleDriveRepository } from "../src/google-services";
 import { auxiliaryUpdate } from "../src/auxiliary-storage";
 import { openDatabase, Repository } from "../src/storage";
+import type { DriveAccount } from "../src/drive-backup";
 import type { useApp } from "../src/context";
 import { fixture } from "./fixtures";
 
 vi.mock("../src/context", () => ({ useApp: () => app }));
-vi.mock("../src/google-services", async (original) => ({
-  ...(await original<typeof import("../src/google-services")>()),
+vi.mock("../src/drive-backup", async (original) => ({
+  ...(await original<typeof import("../src/drive-backup")>()),
   GOOGLE_CLIENT_ID: "synthetic-client.apps.googleusercontent.com",
 }));
 
-let app: Pick<ReturnType<typeof useApp>, "repo" | "state" | "notify">;
+let app: Pick<
+  ReturnType<typeof useApp>,
+  "repo" | "state" | "notify" | "confirm" | "mutate"
+>;
 let db: IDBDatabase;
-let selected: { sub: string; email: string } | undefined;
+let signedIn: DriveAccount | undefined;
 let unlocked = false;
-const account = { sub: "synthetic-owner", email: "synthetic@example.test" };
+const account = { id: "synthetic-owner", email: "synthetic@example.test" };
 const passphrase = "synthetic backup passphrase";
 
 beforeEach(async () => {
   db = await openDatabase(`TEST-cloud-ui-${crypto.randomUUID()}`);
   const repo = new Repository(db);
   await repo.restore(fixture());
-  app = { repo, state: await repo.read(), notify: vi.fn() };
+  app = {
+    repo,
+    state: await repo.read(),
+    notify: vi.fn(),
+    confirm: vi.fn(),
+    mutate: vi.fn(),
+  };
   await auxiliaryUpdate("cloud-config", () => ({
+    provider: "google",
     deviceId: crypto.randomUUID(),
     owner: "",
-    enabled: false,
+    email: "",
+    frequency: "off",
     retention: 10,
   }));
   await auxiliaryUpdate("cloud-queue", () => undefined);
-  selected = undefined;
+  signedIn = undefined;
   unlocked = false;
-  vi.spyOn(cloudBackup.session, "resume").mockResolvedValue();
-  vi.spyOn(cloudBackup.session, "renderSignIn").mockResolvedValue();
-  vi.spyOn(cloudBackup.session, "driveIdentity", "get").mockImplementation(
-    () => selected,
+  vi.spyOn(cloudBackup.session, "account", "get").mockImplementation(
+    () => signedIn,
   );
-  vi.spyOn(cloudBackup.session, "connectDrive").mockImplementation(async () => {
-    selected = account;
+  vi.spyOn(cloudBackup.session, "connect").mockImplementation(async () => {
+    signedIn = account;
+    return account;
   });
+  vi.spyOn(cloudBackup.session, "disconnect").mockImplementation(async () => {
+    signedIn = undefined;
+  });
+  vi.spyOn(cloudBackup, "files").mockResolvedValue([]);
+  vi.spyOn(cloudBackup, "loadKeys").mockImplementation(async () => unlocked);
   vi.spyOn(cloudBackup, "unlocked", "get").mockImplementation(() => unlocked);
-  vi.spyOn(cloudBackup, "unlock").mockImplementation(async () => {
+  vi.spyOn(cloudBackup, "setPassphrase").mockImplementation(async () => {
     unlocked = true;
+  });
+  vi.spyOn(cloudBackup, "forgetKeys").mockImplementation(async () => {
+    unlocked = false;
   });
   vi.spyOn(cloudBackup, "run").mockImplementation(async () => {
     await auxiliaryUpdate("cloud-queue", () => ({
       status: "verified",
       lastSuccess: new Date().toISOString(),
+      lastSize: 2048,
     }));
   });
-  vi.spyOn(GoogleDriveRepository.prototype, "list").mockResolvedValue([]);
 });
 afterEach(() => {
   db.close();
   vi.restoreAllMocks();
 });
-async function enable() {
+async function connect() {
   const button = await screen.findByRole("button", {
-    name: "Enable Google Drive Backup",
+    name: "Connect Google Drive",
   });
-  await waitFor(() => expect(button).toBeEnabled());
   fireEvent.click(button);
-  await waitFor(async () => expect((await cloudConfig()).enabled).toBe(true));
-  await screen.findByText(/Google Drive backup is enabled on this device/);
+  await screen.findByLabelText("Backup password");
 }
-async function unlock() {
-  fireEvent.change(screen.getByLabelText(/Drive encryption passphrase/), {
+async function turnOn() {
+  fireEvent.change(screen.getByLabelText("Backup password"), {
     target: { value: passphrase },
   });
-  fireEvent.change(screen.getByLabelText("Confirm passphrase"), {
-    target: { value: passphrase },
-  });
-  const button = screen.getByRole("button", {
-    name: "Unlock and Back Up",
-  });
-  await waitFor(() => expect(button).toBeEnabled());
-  fireEvent.click(button);
+  fireEvent.click(screen.getByRole("button", { name: "Turn on backup" }));
 }
 
-describe("customer Google Drive backup flow", () => {
-  it("does not initialize optional Google sign-in until the customer opens it", async () => {
-    render(<CloudBackupPanel />);
-    await screen.findByText("Google Drive backup is off.");
-    expect(cloudBackup.session.renderSignIn).not.toHaveBeenCalled();
-    const details = screen
-      .getByText("Optional Google sign-in")
-      .closest("details")!;
-    details.open = true;
-    fireEvent(details, new Event("toggle"));
+describe("Google Drive backup screen", () => {
+  it("connects, sets the passphrase once, turns on daily backup and confirms the first backup", async () => {
+    render(<DriveBackupPanel />);
+    await connect();
+    expect((await cloudConfig()).owner).toBe(account.id);
+    expect(cloudBackup.run).not.toHaveBeenCalled();
+    await turnOn();
     await waitFor(() =>
-      expect(cloudBackup.session.renderSignIn).toHaveBeenCalledTimes(1),
+      expect(app.notify).toHaveBeenCalledWith("Backed up to Google Drive."),
     );
-  });
-
-  it("chooses one Google account, saves enabled across remount and allows disabling while disconnected", async () => {
-    const before = await app.repo.read();
-    const view = render(<CloudBackupPanel />);
-    await enable();
-    expect(cloudBackup.session.connectDrive).toHaveBeenCalledTimes(1);
-    expect(cloudBackup.session.identity).toBeUndefined();
-    expect((await cloudConfig()).owner).toBe(account.sub);
-    expect(cloudBackup.run).not.toHaveBeenCalled();
-    view.unmount();
-    selected = undefined;
-    render(<CloudBackupPanel />);
-    await screen.findByRole("button", { name: "Reconnect Google Drive" });
-    const automatic = screen.getByRole("checkbox", {
-      name: "Automatic backups while the application is active",
-    });
-    expect(automatic).toBeChecked();
-    expect(automatic).toBeEnabled();
-    fireEvent.click(automatic);
-    await waitFor(async () =>
-      expect((await cloudConfig()).enabled).toBe(false),
-    );
-    expect((await cloudConfig()).owner).toBe(account.sub);
-    expect(await app.repo.read()).toEqual(before);
-  });
-
-  it("does not enable backup or change records when the account chooser is cancelled", async () => {
-    vi.mocked(cloudBackup.session.connectDrive).mockRejectedValue(
-      new Error("Google Drive connection cancelled"),
-    );
-    const before = await app.repo.read();
-    render(<CloudBackupPanel />);
-    const button = screen.getByRole("button", {
-      name: "Enable Google Drive Backup",
-    });
-    await waitFor(() => expect(button).toBeEnabled());
-    fireEvent.click(button);
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Google Drive connection cancelled",
-    );
-    expect(await cloudConfig()).toMatchObject({ enabled: false, owner: "" });
-    expect(cloudBackup.run).not.toHaveBeenCalled();
-    expect(await app.repo.read()).toEqual(before);
-  });
-
-  it("preserves the original backup account when another Google account is chosen", async () => {
-    await auxiliaryUpdate("cloud-config", (value) => ({
-      ...(value as object),
-      owner: "original-owner",
-      enabled: true,
-    }));
-    render(<CloudBackupPanel />);
-    const button = await screen.findByRole("button", {
-      name: "Reconnect Google Drive",
-    });
-    fireEvent.click(button);
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "bound to another Google Drive account",
-    );
-    expect(await cloudConfig()).toMatchObject({
-      owner: "original-owner",
-      enabled: true,
-    });
-    expect(cloudBackup.run).not.toHaveBeenCalled();
-  });
-
-  it("starts the first backup after unlocking and reports success only after verification", async () => {
-    render(<CloudBackupPanel />);
-    await enable();
-    await unlock();
-    await waitFor(() =>
-      expect(app.notify).toHaveBeenCalledWith(
-        "Google Drive backup uploaded and verified.",
-      ),
-    );
-    expect(cloudBackup.unlock).toHaveBeenCalledWith(
+    expect(cloudBackup.setPassphrase).toHaveBeenCalledWith(
       passphrase,
       passphrase,
       app.repo,
-      "",
     );
-    expect(cloudBackup.run).toHaveBeenCalledWith(app.repo, true, true);
-    expect(screen.getByLabelText(/Drive encryption passphrase/)).toHaveValue(
-      "",
-    );
-    expect((await cloudConfig()).enabled).toBe(true);
+    expect(cloudBackup.run).toHaveBeenCalledWith(app.repo, true);
+    expect((await cloudConfig()).frequency).toBe("daily");
+    expect(await screen.findByText(/^Today, /)).toBeVisible();
+    expect(screen.getByLabelText("Back up automatically")).toHaveValue("daily");
   });
-
-  it("keeps backup enabled after a failed first upload without claiming success", async () => {
+  it("on a new device finds the existing backup and restores it instead of overwriting it", async () => {
+    const backup = {
+      id: "file-1",
+      size: 2048,
+      createdTime: new Date().toISOString(),
+      backupId: crypto.randomUUID(),
+      verified: true,
+      protected: false,
+    };
+    vi.mocked(cloudBackup.files).mockResolvedValue([backup]);
+    const state = await app.repo.read();
+    const download = vi
+      .spyOn(cloudBackup, "downloadFile")
+      .mockResolvedValue("ciphertext");
+    const open = vi.spyOn(cloudBackup, "open").mockResolvedValue({
+      state,
+      createdAt: backup.createdTime,
+      appVersion: "test",
+      integrityVerified: true,
+    });
+    render(<DriveBackupPanel />);
+    await connect();
+    expect(
+      screen.getByRole("heading", { name: "Restore your backup" }),
+    ).toBeVisible();
+    fireEvent.change(screen.getByLabelText("Backup password"), {
+      target: { value: passphrase },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Restore my data" }));
+    expect(
+      await screen.findByRole("button", { name: "Replace my data" }),
+    ).toBeVisible();
+    expect(download).toHaveBeenCalledWith(backup);
+    expect(open).toHaveBeenCalledWith("ciphertext", passphrase);
+    expect(cloudBackup.run).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Replace my data" }));
+    expect(app.confirm).toHaveBeenCalled();
+  });
+  it("changes the automatic schedule", async () => {
+    unlocked = true;
+    signedIn = account;
+    await auxiliaryUpdate("cloud-config", (c) => ({
+      ...(c as object),
+      owner: account.id,
+      email: account.email,
+      frequency: "daily",
+    }));
+    render(<DriveBackupPanel />);
+    const select = await screen.findByLabelText("Back up automatically");
+    fireEvent.change(select, { target: { value: "weekly" } });
+    await waitFor(async () =>
+      expect((await cloudConfig()).frequency).toBe("weekly"),
+    );
+  });
+  it("leaves everything off and records unchanged when sign-in is cancelled", async () => {
+    vi.mocked(cloudBackup.session.connect).mockRejectedValue(
+      new Error("Google Drive sign-in was cancelled."),
+    );
+    const before = await app.repo.read();
+    render(<DriveBackupPanel />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Connect Google Drive" }),
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Google Drive sign-in was cancelled.",
+    );
+    expect(await cloudConfig()).toMatchObject({ owner: "", frequency: "off" });
+    expect(cloudBackup.run).not.toHaveBeenCalled();
+    expect(await app.repo.read()).toEqual(before);
+  });
+  it("keeps the original account when a different one signs in", async () => {
+    unlocked = true;
+    await auxiliaryUpdate("cloud-config", (c) => ({
+      ...(c as object),
+      owner: account.id,
+      email: account.email,
+      frequency: "daily",
+    }));
+    vi.mocked(cloudBackup.session.connect).mockImplementation(async () => {
+      signedIn = { id: "someone-else", email: "other@example.test" };
+      return signedIn;
+    });
+    render(<DriveBackupPanel />);
+    fireEvent.click(await screen.findByRole("button", { name: "Back up now" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      `Sign in with ${account.email}`,
+    );
+    expect(cloudBackup.session.connect).toHaveBeenCalledWith(account.email);
+    expect((await cloudConfig()).owner).toBe(account.id);
+    expect(cloudBackup.session.disconnect).toHaveBeenCalled();
+  });
+  it("reports a failed first backup without claiming success", async () => {
     vi.mocked(cloudBackup.run).mockImplementation(async () => {
       await auxiliaryUpdate("cloud-queue", () => ({
         status: "retry scheduled",
-        message: "Waiting for internet. Local changes are safe.",
+        message: "Google Drive could not complete this operation.",
       }));
     });
-    render(<CloudBackupPanel />);
-    await enable();
-    await unlock();
+    render(<DriveBackupPanel />);
+    await connect();
+    await turnOn();
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Waiting for internet",
+      "Google Drive could not complete this operation.",
     );
     expect(app.notify).not.toHaveBeenCalled();
-    expect((await cloudConfig()).enabled).toBe(true);
   });
 });

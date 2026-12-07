@@ -20,7 +20,7 @@ distribution-only fields at None. Personal income and business revenue remain
 separate, and no existing account ownership or balance is automatically changed.
 
 This hotfix and its verified checks are recorded in
-[the deployment report](../DEPLOYMENT_REPORT.md). The original preview report
+[the deployment report](archive/DEPLOYMENT_REPORT.md). The original preview report
 below is retained as historical evidence.
 
 > Historical report for the original local preview. The later approved release
@@ -44,7 +44,7 @@ the earlier simplified preview on port 4182 remains responsive.
 
 ## Initial audit
 
-See [the verified production UX audit](CONNECTED_FINANCE_AUDIT.md). Before editing,
+See [the verified production UX audit](archive/CONNECTED_FINANCE_AUDIT.md). Before editing,
 isolated desktop and Pixel 7 browsers visited all 20 deployed pages and ran
 12 existing live workflows using fictional data. The confirmed gaps were missing
 business ownership, unexpected expenses missing from budget rows, no explicit

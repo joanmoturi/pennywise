@@ -1,30 +1,32 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
+import { CloudUpload } from "lucide-react";
 import { useApp } from "./context";
 import {
   cloudBackup,
   cloudConfig,
   configureCloud,
   backupQueue,
+  FREQUENCIES,
   type CloudConfig,
   type BackupQueue,
+  type Frequency,
 } from "./cloud-backup";
-import {
-  GOOGLE_CLIENT_ID,
-  GoogleDriveRepository,
-  type DriveFile,
-} from "./google-services";
-import {
-  inspectCloudBackup,
-  newRecoveryKey,
-  rewrapCloudBackup,
-  cloudEnvelopeSchema,
-} from "./cloud-crypto";
+import { GOOGLE_CLIENT_ID, type BackupFile } from "./drive-backup";
+import { newRecoveryKey } from "./cloud-crypto";
 import { fullBackup, type BackupPreview } from "./backup";
+import { backupTime } from "./backup-health";
 import { download } from "./storage";
 import { Card, Button, errorMessage } from "./ui";
 import { backupFilename } from "./pages-backup";
-import { connectionGuidance } from "./connection-errors";
 
+const FREQUENCY_LABELS: Record<Frequency, string> = {
+  off: "Only when I tap Back up now",
+  daily: "Daily",
+  weekly: "Weekly",
+  monthly: "Monthly",
+};
+
+/** Runs due backups while Pennywise is open. Never opens a sign-in window. */
 export function CloudBackupMonitor() {
   const { repo, state } = useApp();
   useEffect(() => {
@@ -50,160 +52,147 @@ export function CloudBackupMonitor() {
   }, [repo]);
   return null;
 }
-export function CloudBackupPanel() {
+
+function size(bytes: number) {
+  return bytes >= 1_000_000
+    ? `${(bytes / 1_000_000).toFixed(1)} MB`
+    : `${Math.max(1, Math.round(bytes / 1000))} KB`;
+}
+
+export function DriveBackupPanel() {
   const app = useApp();
-  const signIn = useRef<HTMLDivElement>(null);
   const [config, setConfig] = useState<CloudConfig>();
   const [queue, setQueue] = useState<BackupQueue>();
-  const [files, setFiles] = useState<DriveFile[]>([]);
-  const [password, setPassword] = useState("");
-  const [confirmation, setConfirmation] = useState("");
-  const [recovery, setRecovery] = useState("");
-  const [useRecovery, setUseRecovery] = useState(false);
-  const [nextPassword, setNextPassword] = useState("");
-  const [nextConfirmation, setNextConfirmation] = useState("");
-  const [preview, setPreview] = useState<BackupPreview>();
-  const [previewRevision, setPreviewRevision] = useState<number>();
-  const [previewSource, setPreviewSource] = useState<{
-    deviceId: string;
-    backupId: string;
-    revision: number;
-  }>();
+  const [, rerender] = useState(0);
+  const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [, refreshIdentity] = useState(0);
-  const [signInEpoch, setSignInEpoch] = useState(0);
-  const [signInOpen, setSignInOpen] = useState(false);
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  /** Backups already in Drive, found when setting up on a new device. */
+  const [existing, setExisting] = useState<BackupFile[]>();
+  const [files, setFiles] = useState<BackupFile[]>();
+  const [restoreSecret, setRestoreSecret] = useState("");
+  const [askSecret, setAskSecret] = useState(false);
+  const [preview, setPreview] = useState<
+    BackupPreview & { localRevision: number }
+  >();
+
   async function refresh() {
     setConfig(await cloudConfig());
-    setQueue(await cloudBackup.reconcile(app.repo));
-    refreshIdentity((n) => n + 1);
-  }
-  async function action(run: () => Promise<void>) {
-    if (busy) return;
-    setBusy(true);
-    setError("");
-    try {
-      await run();
-      await refresh();
-    } catch (error) {
-      setError(connectionGuidance(error) ?? errorMessage(error));
-    } finally {
-      setBusy(false);
-    }
+    setQueue(await backupQueue());
+    rerender((n) => n + 1);
   }
   useEffect(() => {
     let active = true;
-    const refresh = async () => {
-      const config = await cloudConfig(),
-        queue = await backupQueue();
-      if (active) {
-        setConfig(config);
-        setQueue(queue);
-        refreshIdentity((n) => n + 1);
-      }
+    const load = async () => {
+      const [config, queue] = await Promise.all([cloudConfig(), backupQueue()]);
+      if (!active) return;
+      setConfig(config);
+      setQueue(queue);
+      rerender((n) => n + 1);
     };
-    void cloudBackup.session
-      .resume()
-      .then(refresh)
-      .catch(() => undefined);
-    const timer = setInterval(() => {
-      void refresh().catch(() => undefined);
-    }, 2000);
+    void (async () => {
+      await cloudBackup.loadKeys();
+      await load();
+    })().catch(() => undefined);
+    const timer = setInterval(() => void load().catch(() => undefined), 2000);
     return () => {
       active = false;
       clearInterval(timer);
     };
   }, []);
-  useEffect(() => {
-    if (!signInOpen || !GOOGLE_CLIENT_ID || !signIn.current) return;
-    let active = true;
-    void cloudBackup.session
-      .renderSignIn(
-        signIn.current,
-        () => {
-          if (active) refreshIdentity((n) => n + 1);
-        },
-        (error) => {
-          if (active)
-            setError(connectionGuidance(error) ?? errorMessage(error));
-        },
-      )
-      .catch((error) => {
-        if (active) setError(connectionGuidance(error) ?? errorMessage(error));
-      });
-    return () => {
-      active = false;
-    };
-  }, [signInEpoch, signInOpen]);
-  const connected = cloudBackup.session.driveIdentity;
-  const identity = cloudBackup.session.identity;
-  function drive() {
-    if (!config?.owner || connected?.sub !== config.owner)
-      throw new Error(
-        "Connect your selected backup Google Drive account first",
-      );
-    return new GoogleDriveRepository(cloudBackup.session, config.owner);
-  }
-  async function history() {
-    setFiles(await drive().list());
-  }
-  async function connect(enable = false, reconnect = false) {
-    if (reconnect || !cloudBackup.session.driveIdentity)
-      await cloudBackup.session.connectDrive();
-    const user = cloudBackup.session.driveIdentity;
-    if (!user)
-      throw new Error(
-        "Google Drive connection cancelled. Local records are unchanged.",
-      );
-    const current = await cloudConfig();
-    if (current.owner && current.owner !== user.sub)
-      throw new Error(
-        "This workspace is bound to another Google Drive account. Disconnect and reconnect the original account; no records were uploaded.",
-      );
-    if (!current.owner) cloudBackup.lock();
-    await configureCloud({
-      owner: user.sub,
-      ...(enable ? { enabled: true } : {}),
-    });
-    await cloudBackup.retryAfterAuthorization();
-    await refresh();
-    setFiles(
-      await new GoogleDriveRepository(cloudBackup.session, user.sub).list(),
-    );
-    if (enable && cloudBackup.unlocked) await backUpNow();
+  async function action(name: string, run: () => Promise<void>) {
+    if (busy) return;
+    setBusy(name);
+    setError("");
+    try {
+      await run();
+    } catch (error) {
+      setError(errorMessage(error));
+    } finally {
+      setBusy("");
+      await refresh().catch(() => undefined);
+    }
   }
   async function backUpNow() {
-    const previous = await backupQueue();
-    await cloudBackup.run(app.repo, true, true);
-    await history();
-    const result = await backupQueue();
-    if (
-      result.status !== "verified" ||
-      !result.lastSuccess ||
-      result.lastSuccess === previous.lastSuccess
-    )
+    const before = await backupQueue();
+    await cloudBackup.run(app.repo, true);
+    const after = await backupQueue();
+    if (after.status !== "verified" || after.lastSuccess === before.lastSuccess)
+      throw new Error(after.message || "Backup didn't finish. Try again.");
+    app.notify("Backed up to Google Drive.");
+  }
+  async function connect() {
+    // Use the already-loaded email so Google's window opens straight from the tap.
+    const account = await cloudBackup.session.connect(
+      config?.email || undefined,
+    );
+    const current = await cloudConfig();
+    if (current.owner && current.owner !== account.id) {
+      await cloudBackup.session.disconnect();
       throw new Error(
-        result.message ||
-          "Backup is still pending. No new verified backup is confirmed yet.",
+        `That's a different account. Sign in with ${current.email || "the account you used before"}.`,
       );
-    app.notify("Google Drive backup uploaded and verified.");
+    }
+    await configureCloud({ owner: account.id, email: account.email });
+    await cloudBackup.retryAfterAuthorization();
+    if (!cloudBackup.unlocked)
+      setExisting((await cloudBackup.files()).filter((f) => f.verified));
+    else if (current.owner) await backUpNow();
+  }
+  /** Step 2: remember the password on this device, signing in first if needed. */
+  async function savePassword() {
+    if (!cloudBackup.session.account) await connect();
+    await cloudBackup.setPassphrase(password, password, app.repo);
+    setPassword("");
+    if ((await cloudConfig()).frequency === "off")
+      await configureCloud({ frequency: "daily" });
+  }
+  /** New device: open the newest Drive backup and offer to replace local data. */
+  async function restoreLatest() {
+    const secret = password;
+    await savePassword();
+    const latest = (existing ?? (await cloudBackup.files())).find(
+      (f) => f.verified,
+    );
+    if (!latest) throw new Error("No backup found in Google Drive.");
+    const localRevision = (await app.repo.read()).revision;
+    const opened = await cloudBackup.open(
+      await cloudBackup.downloadFile(latest),
+      secret,
+    );
+    setExisting(undefined);
+    setPreview({ ...opened, localRevision });
+  }
+  const connectButton = (label: string, id?: string) => (
+    <Button
+      id={id}
+      disabled={Boolean(busy)}
+      onClick={() => void action("connect", connect)}
+    >
+      {busy === "connect" ? "Waiting for Google…" : label}
+    </Button>
+  );
+  async function disconnect() {
+    await cloudBackup.session.disconnect();
+    await cloudBackup.forgetKeys();
+    await configureCloud({ owner: "", email: "", frequency: "off" });
+    setFiles(undefined);
+    setPreview(undefined);
   }
   function restore() {
     if (!preview) return;
     app.confirm(
-      "Replace local records with the selected cloud backup?",
-      "No merge will be attempted. A full safety file is downloaded and an on-device snapshot is retained before atomic replacement. Verify the safety file. Cancel if this is not the correct workspace.",
+      "Replace your data with this backup?",
+      "Everything on this device is replaced. A copy of your current data downloads first, just in case.",
       async () => {
         const current = await app.repo.read();
-        if (current.revision !== previewRevision)
-          throw new Error(
-            "Local records changed since the preview. Unlock and review this backup again.",
-          );
+        if (current.revision !== preview.localRevision)
+          throw new Error("Your data changed. Choose the backup again.");
         download(backupFilename(true), await fullBackup(current));
-        await app.mutate("Restore verified cloud backup", (draft) => {
-          if (draft.revision !== previewRevision)
-            throw new Error("Local records changed. Review the backup again.");
+        await app.mutate("Restore Google Drive backup", (draft) => {
+          if (draft.revision !== preview.localRevision)
+            throw new Error("Your data changed. Choose the backup again.");
           const audit = draft.audit;
           const ids = new Set(audit.map((a) => a.id));
           Object.assign(draft, structuredClone(preview.state));
@@ -220,502 +209,305 @@ export function CloudBackupPanel() {
             JSON.stringify(after[key]) !== JSON.stringify(preview.state[key])
           )
             throw new Error(
-              "Post-restore verification needs attention. The safety snapshot is retained.",
+              "Restore needs checking. Your safety copy was downloaded.",
             );
         setPreview(undefined);
-        app.notify(
-          "Restore completed. Local records and relationships were verified.",
-        );
+        app.notify("Backup restored.");
       },
     );
   }
-  return (
-    <Card>
-      <h2>Account and Backup</h2>
+
+  if (!GOOGLE_CLIENT_ID)
+    return (
+      <Card>
+        <h2>Google Drive backup</h2>
+        <p className="muted">Not available yet.</p>
+      </Card>
+    );
+  if (!config || !queue) return <Card>Loading…</Card>;
+
+  const account = cloudBackup.session.account;
+  const signedIn = Boolean(config.owner && account?.id === config.owner);
+  const working = queue.status === "uploading" || queue.status === "uploaded";
+  const problem =
+    queue.status === "failed" || queue.status === "retry scheduled"
+      ? queue.message
+      : "";
+  const found = existing && existing.length > 0;
+  const tooShort = password.length > 0 && password.length < 12;
+
+  const restorePreview = preview && (
+    <div className="notice">
       <p>
-        Optional encrypted Google Drive snapshots. Local records remain
-        available offline; this is not live synchronization or a local access
-        lock.
+        <strong>Backup from {backupTime(preview.createdAt)}</strong>:{" "}
+        {preview.state.accounts.length} accounts,{" "}
+        {preview.state.transactions.length} transactions.
       </p>
-      {!GOOGLE_CLIENT_ID && (
-        <p className="notice">
-          Google Drive backup is not available yet. Pennywise needs a one-time
-          service setup by the app owner; you do not need a developer account.
-          Your records remain on this device and manual backups below still
-          work.
-        </p>
-      )}
+      <div className="actions">
+        <Button disabled={Boolean(busy)} onClick={restore}>
+          Replace my data
+        </Button>
+        <Button secondary onClick={() => setPreview(undefined)}>
+          Cancel
+        </Button>
+      </div>
+    </div>
+  );
+
+  return (
+    <Card className="drive-backup">
+      <h2>
+        <CloudUpload size={20} /> Google Drive backup
+      </h2>
       {error && (
         <p role="alert" className="error">
           {error}
         </p>
       )}
-      <h3>Google Drive backup</h3>
-      <p role="status">
-        {config?.enabled
-          ? "Google Drive backup is enabled on this device. Your choice is saved when you close Pennywise."
-          : "Google Drive backup is off."}
-        {config?.enabled &&
-          (!connected
-            ? " Reconnect your Google account to resume; you do not need to enable backup again."
-            : !cloudBackup.unlocked
-              ? " Unlock encryption below to resume backing up."
-              : " New changes are backed up while Pennywise is open.")}
-      </p>
-      <p>
-        Choose your Google account to keep encrypted backups in your own Drive.
-        No separate Pennywise sign-in is required. Only choose an account you
-        control; this connects the existing local workspace, not a separate set
-        of financial records.
-      </p>
-      {(!config?.enabled || !connected) && (
-        <Button
-          id="drive-connect"
-          disabled={busy || !config || !GOOGLE_CLIENT_ID}
-          onClick={() => void action(() => connect(true))}
-        >
-          {config?.enabled
-            ? "Reconnect Google Drive"
-            : "Enable Google Drive Backup"}
-        </Button>
-      )}
-      <details onToggle={(event) => setSignInOpen(event.currentTarget.open)}>
-        <summary>Optional Google sign-in</summary>
-        <h3>Account</h3>
-        <p>
-          {identity && identity.expiresAt > Date.now()
-            ? `Signed in with Google: ${identity.email}`
-            : "Not signed in / session expired. Local records are unaffected."}
-        </p>
-        <div ref={signIn} />
-        <Button
-          secondary
-          disabled={busy || !identity}
-          onClick={() => {
-            cloudBackup.session.signOut();
-            cloudBackup.lock();
-            setPassword("");
-            setConfirmation("");
-            setRecovery("");
-            refreshIdentity((n) => n + 1);
-            setSignInEpoch((n) => n + 1);
-          }}
-        >
-          Sign out
-        </Button>
-        {identity && (
-          <Button
-            secondary
-            disabled={busy}
-            onClick={() =>
-              app.confirm(
-                "Remove Google sign-in consent?",
-                "Removes the application sign-in connection only. Delete cloud backups separately if wanted. Local financial records and independently authorized Drive access are not deleted.",
-                async () => {
-                  const { googleLibrary } = await import("./google-services");
-                  const library = await googleLibrary();
-                  await new Promise<void>((resolve) =>
-                    library.accounts.id.revoke(identity.sub, resolve),
-                  );
-                  cloudBackup.session.signOut();
-                  cloudBackup.lock();
-                  setSignInEpoch((n) => n + 1);
-                  await refresh();
-                },
-              )
-            }
-          >
-            Remove account connection
-          </Button>
-        )}
-      </details>
-      <h3>Google Drive</h3>
-      <p>
-        {connected
-          ? `Connected: ${connected.email}`
-          : "Disconnected or authorization expired"}
-      </p>
-      <div className="actions">
-        {config?.owner && (
-          <Button
-            id="drive-reconnect"
-            disabled={busy || !GOOGLE_CLIENT_ID}
-            onClick={() => void action(() => connect(false, true))}
-          >
-            Reconnect Drive
-          </Button>
-        )}
-        <Button
-          secondary
-          disabled={busy || !connected}
-          onClick={() =>
-            void action(async () => {
-              await configureCloud({ enabled: false });
-              cloudBackup.lock();
-              setFiles([]);
-              setPreview(undefined);
-              await cloudBackup.session.disconnectDrive();
-            })
-          }
-        >
-          Disconnect Drive
-        </Button>
-      </div>
-      <h3>Encryption</h3>
-      <p>
-        Encryption is mandatory for cloud backups.{" "}
-        {cloudBackup.unlocked ? "Unlocked in this tab." : "Locked."} Secrets are
-        never saved. Losing both your passphrase and the optional recovery key
-        makes backups unrecoverable; Google account recovery cannot help.
-      </p>
-      <label>
-        Drive encryption passphrase (12+ characters)
-        <input
-          id="drive-passphrase"
-          type="password"
-          autoComplete="new-password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-        />
-      </label>
-      <label>
-        Confirm passphrase
-        <input
-          type="password"
-          autoComplete="new-password"
-          value={confirmation}
-          onChange={(e) => setConfirmation(e.target.value)}
-        />
-      </label>
-      <label>
-        Optional recovery key for new backups in this tab
-        <input
-          type="password"
-          autoComplete="off"
-          value={recovery}
-          onChange={(e) => setRecovery(e.target.value)}
-        />
-      </label>
-      <div className="actions">
-        <Button
-          secondary
-          disabled={busy}
-          onClick={() => {
-            const value = newRecoveryKey();
-            setRecovery(value);
-            download(
-              "Pennywise-recovery-key.txt",
-              `Pennywise recovery key\n${value}\nKeep separately from your backups. Applies only to snapshots created with this key.`,
-              "text/plain",
-            );
-          }}
-        >
-          Generate and download recovery key
-        </Button>
-        <Button
-          disabled={busy || !connected}
-          onClick={() =>
-            void action(async () => {
-              await cloudBackup.unlock(
-                password,
-                confirmation,
-                app.repo,
-                recovery,
-              );
-              setPassword("");
-              setConfirmation("");
-              setRecovery("");
-              if ((await cloudConfig()).enabled) await backUpNow();
-            })
-          }
-        >
-          Unlock and Back Up
-        </Button>
-        <Button
-          secondary
-          disabled={busy}
-          onClick={() => {
-            cloudBackup.lock();
-            setPassword("");
-            setConfirmation("");
-            setRecovery("");
-            refreshIdentity((n) => n + 1);
-          }}
-        >
-          Lock encryption
-        </Button>
-      </div>
-      <p>
-        Existing latest backup must unlock successfully before any new uploads
-        can run. Recovery keys apply only to files whose envelope includes that
-        key; supply your saved key again when unlocking a new session if you
-        want it on new backups.
-      </p>
-      <h3>Backup</h3>
-      <p id="backup-progress" tabIndex={-1}>
-        Status: {queue?.status ?? "Loading"}
-        {queue?.message ? ` — ${queue.message}` : ""}
-      </p>
-      <p>
-        Last successful backup: {queue?.lastSuccess || "Never"}. Last attempted:{" "}
-        {queue?.lastAttempt || "Never"}. Pending changes:{" "}
-        {Math.max(
-          0,
-          app.state.revision - Math.max(0, queue?.verifiedRevision ?? 0),
-        )}
-        . Latest file: {queue?.lastFile || "None"}. Size: {queue?.lastSize ?? 0}{" "}
-        bytes.
-      </p>
-      <label>
-        <input
-          type="checkbox"
-          checked={config?.enabled ?? false}
-          disabled={busy || !config || (!GOOGLE_CLIENT_ID && !config.enabled)}
-          onChange={(e) => {
-            const enabled = e.target.checked;
-            const previous = config;
-            if (!enabled && config) setConfig({ ...config, enabled: false });
-            void action(async () => {
-              if (enabled) await connect(true);
-              else {
-                try {
-                  await configureCloud({ enabled: false });
-                } catch (error) {
-                  setConfig(previous);
-                  throw error;
-                }
-              }
-            });
-          }}
-        />{" "}
-        Automatic backups while the application is active
-      </label>
-      <label>
-        Recent verified snapshots to retain
-        <input
-          type="number"
-          min={2}
-          max={100}
-          defaultValue={config?.retention ?? 10}
-          key={config?.deviceId}
-          onBlur={(e) =>
-            void action(async () => {
-              await configureCloud({ retention: Number(e.target.value) });
-            })
-          }
-        />
-      </label>
-      <p>
-        Also retains monthly checkpoints and protected manual backups. Automatic
-        execution stops when the app is closed; your enabled setting and pending
-        revisions survive. Google may ask you to reconnect, and encryption must
-        be unlocked after restarting. These steps do not turn off your saved
-        backup setting.
-      </p>
-      <div className="actions">
-        <Button
-          id="drive-backup-now"
-          disabled={busy || !connected || !cloudBackup.unlocked}
-          onClick={() => void action(backUpNow)}
-        >
-          Back Up Now
-        </Button>
-        <Button
-          secondary
-          disabled={busy || !connected}
-          onClick={() => void action(history)}
-        >
-          Backup history / Restore Backup
-        </Button>
-      </div>
-      <h3>Restore and passphrase recovery</h3>
-      <label>
-        <input
-          type="checkbox"
-          checked={useRecovery}
-          onChange={(e) => setUseRecovery(e.target.checked)}
-        />{" "}
-        Use recovery key instead of passphrase to unlock a selected version
-      </label>
-      <p>
-        Enter the selected backup's passphrase above, or recovery key in the
-        recovery field. Unlocking a version previews it only; local data is
-        never merged or replaced automatically.
-      </p>
-      <label>
-        New passphrase for key rewrapping (optional)
-        <input
-          type="password"
-          autoComplete="new-password"
-          value={nextPassword}
-          onChange={(e) => setNextPassword(e.target.value)}
-        />
-      </label>
-      <label>
-        Confirm new passphrase
-        <input
-          type="password"
-          autoComplete="new-password"
-          value={nextConfirmation}
-          onChange={(e) => setNextConfirmation(e.target.value)}
-        />
-      </label>
-      {files.map((file) => (
-        <div key={file.id} className="notice">
+
+      {!config.owner ? (
+        <>
+          <p className="muted">Step 1 of 2</p>
+          <p>Keep a safe copy of your data in your own Google Drive.</p>
+          {connectButton("Connect Google Drive", "drive-connect")}
+        </>
+      ) : !cloudBackup.unlocked ? (
+        <>
+          <p className="muted">Step 2 of 2</p>
+          <h3>{found ? "Restore your backup" : "Create a backup password"}</h3>
           <p>
-            {file.createdTime || "Date unavailable"} · {file.size || "Unknown"}{" "}
-            bytes ·{" "}
-            {file.appProperties.verified === "true"
-              ? "Upload verified; unlock to validate"
-              : "Not yet verified"}
-            {file.appProperties.protected === "true" ? " · Protected" : ""}
+            {found
+              ? `Found a backup from ${backupTime(existing[0].createdTime)}. Enter the password you chose for it.`
+              : "Write it down. You'll need it to restore on a new phone."}
           </p>
-          <Button
-            secondary
-            disabled={busy}
-            onClick={() =>
-              void action(async () => {
-                setPreview(undefined);
-                const local = await app.repo.read();
-                const text = await drive().download(file);
-                const result = await inspectCloudBackup(
-                  text,
-                  useRecovery ? recovery : password,
-                  useRecovery,
-                );
-                setPreviewSource(
-                  cloudEnvelopeSchema.parse(JSON.parse(text)).metadata,
-                );
-                setPreviewRevision(local.revision);
-                setPreview(result);
-                setPassword("");
-                setRecovery("");
-              })
-            }
-          >
-            Unlock and preview
-          </Button>
-          <Button
-            secondary
-            disabled={busy || !nextPassword}
-            onClick={() =>
-              void action(async () => {
-                if (nextPassword !== nextConfirmation)
-                  throw new Error("New passphrases do not match");
-                const old = await drive().download(file);
-                const changed = await rewrapCloudBackup(
-                  old,
-                  useRecovery ? recovery : password,
-                  nextPassword,
-                  useRecovery,
-                );
-                const envelope = cloudEnvelopeSchema.parse(JSON.parse(changed));
-                // Different file identity preserves the old readable version and its content identity.
-                const replacement = await drive().upload(
-                  changed,
-                  crypto.randomUUID(),
-                  true,
-                );
-                const downloaded = await drive().download(replacement);
-                if (downloaded !== changed)
-                  throw new Error(
-                    "Rewrapped upload did not match; the old backup is retained",
-                  );
-                await inspectCloudBackup(downloaded, nextPassword);
-                await drive().markVerified(replacement);
-                cloudBackup.lock();
-                setPassword("");
-                setRecovery("");
-                setNextPassword("");
-                setNextConfirmation("");
-                app.notify(
-                  `Passphrase rewrapped in a new protected file. Original snapshot ${envelope.metadata.backupId} remains available under its old passphrase.`,
-                );
-                await history();
-              })
-            }
-          >
-            Change passphrase for this version
-          </Button>
-          <Button
-            secondary
-            disabled={busy}
-            onClick={() =>
-              app.confirm(
-                "Move this cloud backup to Drive trash?",
-                "This deletes only the selected cloud file, never local records. Keep another verified backup. Protected snapshots can only be removed explicitly.",
-                async () => {
-                  const remaining = files.filter(
-                    (f) =>
-                      f.id !== file.id && f.appProperties.verified === "true",
-                  );
-                  if (!remaining.length)
-                    throw new Error(
-                      "Keep at least one other verified backup before deleting this version.",
-                    );
-                  await drive().remove(file);
-                  await history();
-                },
-              )
-            }
-          >
-            Delete cloud version
-          </Button>
-        </div>
-      ))}
-      {preview && (
-        <div className="notice">
-          <h3>Restore preview</h3>
-          <p>
-            Created {preview.createdAt}; app {preview.appVersion}; schema{" "}
-            {preview.state.version}. {preview.state.accounts.length} accounts,{" "}
-            {preview.state.transactions.length} transactions,{" "}
-            {preview.state.bonds.length} bonds. All collections and
-            relationships validated. Source device and snapshot details are
-            authenticated inside the cloud envelope.
-          </p>
-          <p>
-            Source device: {previewSource?.deviceId}. Snapshot:{" "}
-            {previewSource?.backupId}. Source revision:{" "}
-            {previewSource?.revision}.
-          </p>
-          <Button disabled={busy} onClick={restore}>
-            Replace local data after safety backup
-          </Button>
-          <Button secondary onClick={() => setPreview(undefined)}>
-            Cancel restore
-          </Button>
-        </div>
-      )}
-      <details>
-        <summary>Diagnostics and limitations</summary>
-        <p>
-          No tokens, secrets or financial records are included in these
-          diagnostics.
-        </p>
-        <pre>
-          {JSON.stringify(
-            {
-              configured: Boolean(GOOGLE_CLIENT_ID),
-              automatic: config?.enabled,
-              status: queue?.status,
-              attempts: queue?.attempts,
-              retryAt: queue?.retryAt,
-              pendingSnapshot: Boolean(queue?.pending),
-              sessionEncryptionUnlocked: cloudBackup.unlocked,
-            },
-            null,
-            2,
+          <label>
+            Backup password
+            <span className="password-field">
+              <input
+                id="drive-passphrase"
+                aria-label="Backup password"
+                type={showPassword ? "text" : "password"}
+                autoComplete={found ? "current-password" : "new-password"}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+              <button
+                type="button"
+                className="text-button"
+                aria-label={showPassword ? "Hide password" : "Show password"}
+                onClick={() => setShowPassword((v) => !v)}
+              >
+                {showPassword ? "Hide" : "Show"}
+              </button>
+            </span>
+          </label>
+          {tooShort && (
+            <p className="muted small">Use at least 12 characters.</p>
           )}
-        </pre>
-        <p>
-          Merge is not supported. Use an empty workspace or explicit
-          replacement. Browser sign-in is a local identity convenience, not
-          server-side access control. No two-device or live Google acceptance is
-          claimed until external configuration and manual verification are
-          completed.
-        </p>
-      </details>
+          <div className="actions">
+            {found ? (
+              <>
+                <Button
+                  disabled={Boolean(busy) || password.length < 12}
+                  onClick={() => void action("restore", restoreLatest)}
+                >
+                  {busy === "restore" ? "Opening backup…" : "Restore my data"}
+                </Button>
+                <Button
+                  secondary
+                  disabled={Boolean(busy) || password.length < 12}
+                  onClick={() =>
+                    void action("passphrase", async () => {
+                      await savePassword();
+                      await backUpNow();
+                    })
+                  }
+                >
+                  Keep this device's data
+                </Button>
+              </>
+            ) : (
+              <Button
+                disabled={Boolean(busy) || password.length < 12}
+                onClick={() =>
+                  void action("passphrase", async () => {
+                    await savePassword();
+                    await backUpNow();
+                  })
+                }
+              >
+                {busy === "passphrase" ? "Backing up…" : "Turn on backup"}
+              </Button>
+            )}
+          </div>
+        </>
+      ) : (
+        <>
+          <dl className="backup-summary">
+            <dt>Last backup</dt>
+            <dd id="backup-progress">
+              {working
+                ? "Backing up…"
+                : queue.lastSuccess
+                  ? backupTime(queue.lastSuccess)
+                  : "Never"}
+            </dd>
+          </dl>
+          <label>
+            Back up automatically
+            <select
+              value={config.frequency}
+              disabled={Boolean(busy)}
+              onChange={(e) => {
+                const frequency = e.target.value as Frequency;
+                void action("frequency", () =>
+                  configureCloud({ frequency }).then(() => undefined),
+                );
+              }}
+            >
+              {FREQUENCIES.map((value) => (
+                <option key={value} value={value}>
+                  {FREQUENCY_LABELS[value]}
+                </option>
+              ))}
+            </select>
+          </label>
+          {problem && <p className="notice warning">{problem}</p>}
+          <div className="actions">
+            {signedIn ? (
+              <Button
+                id="drive-backup-now"
+                disabled={Boolean(busy) || working}
+                onClick={() => void action("backup", backUpNow)}
+              >
+                {busy === "backup" ? "Backing up…" : "Back up now"}
+              </Button>
+            ) : (
+              <Button
+                id="drive-signin"
+                disabled={Boolean(busy)}
+                // Signing in backs up straight away when backup is already set up.
+                onClick={() => void action("backup", connect)}
+              >
+                {busy === "backup" ? "Backing up…" : "Back up now"}
+              </Button>
+            )}
+          </div>
+        </>
+      )}
+      {restorePreview}
+
+      {cloudBackup.unlocked && (
+        <details>
+          <summary>More</summary>
+          <p className="muted">
+            Account: {config.email || account?.email || "—"}
+          </p>
+          <details
+            onToggle={(e) => {
+              if (e.currentTarget.open && !files)
+                void action("list", async () => {
+                  if (!cloudBackup.session.account) await connect();
+                  setFiles(await cloudBackup.files());
+                });
+            }}
+          >
+            <summary>Restore from Google Drive</summary>
+            {askSecret && (
+              <label>
+                Backup password or recovery key
+                <input
+                  type="password"
+                  autoComplete="current-password"
+                  value={restoreSecret}
+                  onChange={(e) => setRestoreSecret(e.target.value)}
+                />
+              </label>
+            )}
+            {busy === "list" && <p>Loading backups…</p>}
+            {files?.filter((f) => f.verified).length === 0 && (
+              <p>No backups yet.</p>
+            )}
+            <ul className="backup-list">
+              {files
+                ?.filter((file) => file.verified)
+                .map((file) => (
+                  <li key={file.id}>
+                    <span>
+                      {backupTime(file.createdTime)} · {size(file.size)}
+                    </span>
+                    <Button
+                      secondary
+                      disabled={Boolean(busy)}
+                      onClick={() =>
+                        void action("open", async () => {
+                          setPreview(undefined);
+                          const localRevision = (await app.repo.read())
+                            .revision;
+                          const text = await cloudBackup.downloadFile(file);
+                          const secret = restoreSecret.trim();
+                          let opened: BackupPreview;
+                          try {
+                            opened = await cloudBackup.open(
+                              text,
+                              secret || undefined,
+                              // Recovery keys are always 64 hex characters.
+                              /^[0-9a-f]{64}$/.test(secret),
+                            );
+                          } catch (error) {
+                            if (secret) throw error;
+                            setAskSecret(true);
+                            throw new Error(
+                              "Enter the password for this backup.",
+                            );
+                          }
+                          setRestoreSecret("");
+                          setPreview({ ...opened, localRevision });
+                        })
+                      }
+                    >
+                      Restore
+                    </Button>
+                  </li>
+                ))}
+            </ul>
+          </details>
+          <div className="actions">
+            {!cloudBackup.hasRecoveryKey && (
+              <Button
+                secondary
+                disabled={Boolean(busy)}
+                onClick={() =>
+                  void action("recovery", async () => {
+                    const key = newRecoveryKey();
+                    await cloudBackup.addRecoveryKey(key);
+                    download(
+                      "Pennywise-recovery-key.txt",
+                      `Pennywise recovery key\n${key}\n\nUse this instead of your backup password to restore backups made after ${new Date().toLocaleDateString()}. Keep it somewhere safe.`,
+                      "text/plain",
+                    );
+                  })
+                }
+              >
+                Create recovery key
+              </Button>
+            )}
+            <Button
+              secondary
+              disabled={Boolean(busy)}
+              onClick={() =>
+                app.confirm(
+                  "Disconnect Google Drive?",
+                  "Automatic backup stops on this device. Your backups stay in Google Drive.",
+                  () => action("disconnect", disconnect),
+                )
+              }
+            >
+              Disconnect Google Drive
+            </Button>
+          </div>
+        </details>
+      )}
     </Card>
   );
 }

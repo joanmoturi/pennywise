@@ -1,21 +1,5 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page, nav } from "./test";
 
-async function nav(page: Page, name: string) {
-  const menu = page.getByRole("button", {
-    name: "Open navigation",
-    exact: true,
-  });
-  if (await menu.isVisible()) await menu.click();
-  await page
-    .getByRole("navigation", { name: "Main navigation", exact: true })
-    .getByRole("button", {
-      name: ["Obligations", "Receivables"].includes(name) ? "Debts" : name,
-      exact: true,
-    })
-    .click();
-  if (name === "Receivables")
-    await page.getByRole("tab", { name: "Owed to me", exact: true }).click();
-}
 async function save(page: Page, label = "Save") {
   await page
     .getByRole("dialog")
@@ -96,16 +80,14 @@ test("offline account, budget, recurring and transaction creates and edits survi
     .fill("120000");
   await save(page);
   await nav(page, "Budgets");
-  await page.getByRole("button", { name: "New profile", exact: true }).click();
+  await page.getByRole("button", { name: "New budget", exact: true }).click();
   await page
     .getByRole("dialog")
     .getByLabel("Name", { exact: true })
     .fill("TEST custom budget");
   await save(page);
   await page.getByRole("button", { name: /TEST custom budget/ }).click();
-  await page
-    .getByRole("button", { name: "Edit budget profile", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Edit budget", exact: true }).click();
   await page
     .getByRole("dialog")
     .getByLabel("Name", { exact: true })
@@ -146,9 +128,7 @@ test("offline account, budget, recurring and transaction creates and edits survi
     .fill("125");
   await save(page);
   await page.reload();
-  await expect(
-    page.getByText("Offline / local data", { exact: true }),
-  ).toBeVisible();
+  await expect(page.getByText("Offline", { exact: true })).toBeVisible();
   await nav(page, "Transactions");
   await expect(
     page.getByRole("cell", { name: "KES 125.00", exact: true }),

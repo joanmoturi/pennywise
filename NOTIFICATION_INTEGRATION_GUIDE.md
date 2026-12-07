@@ -24,26 +24,28 @@ Payload contract:
   "version": 1,
   "batchId": "stable-uuid",
   "createdAt": "2026-11-02T18:00:00Z",
-  "candidates": [{
-    "id": "stable-uuid",
-    "source": "synthetic.example",
-    "parserId": "synthetic-labelled",
-    "parserVersion": "1",
-    "capturedAt": "2026-11-02T18:00:00Z",
-    "occurredAt": "2026-11-02T17:59:00Z",
-    "reference": "TEST001",
-    "amount": 500000,
-    "currency": "KES",
-    "direction": "credit",
-    "kind": "received",
-    "counterparty": "TEST sender",
-    "fee": 0,
-    "balance": 1500000,
-    "confidence": 95,
-    "missing": [],
-    "validation": "valid",
-    "fingerprint": "64-lowercase-hex-sha256"
-  }]
+  "candidates": [
+    {
+      "id": "stable-uuid",
+      "source": "synthetic.example",
+      "parserId": "synthetic-labelled",
+      "parserVersion": "1",
+      "capturedAt": "2026-11-02T18:00:00Z",
+      "occurredAt": "2026-11-02T17:59:00Z",
+      "reference": "TEST001",
+      "amount": 500000,
+      "currency": "KES",
+      "direction": "credit",
+      "kind": "received",
+      "counterparty": "TEST sender",
+      "fee": 0,
+      "balance": 1500000,
+      "confidence": 95,
+      "missing": [],
+      "validation": "valid",
+      "fingerprint": "64-lowercase-hex-sha256"
+    }
+  ]
 }
 ```
 
@@ -62,4 +64,4 @@ Sharesheet success does not prove PWA import. The companion retains entries unti
 - Web Share Target / service-worker POST: <https://developer.chrome.com/docs/capabilities/web-apis/web-share-target>
 - Worker strategy: <https://vite-pwa-org.netlify.app/guide/inject-manifest>
 
-Current results and physical-device limitations are recorded in `SMS_INTEGRATION_TEST_REPORT.md`. `NOTIFICATION_INTEGRATION_TEST_REPORT.md` is explicitly historical.
+Current results and physical-device limitations are recorded in `docs/archive/SMS_INTEGRATION_TEST_REPORT.md`. `docs/archive/NOTIFICATION_INTEGRATION_TEST_REPORT.md` is explicitly historical.

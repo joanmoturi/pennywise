@@ -6,6 +6,7 @@ import {
 } from "workbox-precaching";
 import { NavigationRoute, registerRoute } from "workbox-routing";
 import { stageHandoff, MAX_HANDOFF_BYTES } from "./handoff";
+import { parseMpesaText } from "./mpesa";
 
 declare const self: ServiceWorkerGlobalScope & {
   __WB_MANIFEST: { url: string; revision: string | null }[];
@@ -32,13 +33,21 @@ self.addEventListener("fetch", (event) => {
           throw new Error("Too large");
         const form = await event.request.formData();
         const files = form.getAll("transactions");
-        if (
-          files.length !== 1 ||
-          typeof files[0] === "string" ||
-          files[0].size > MAX_HANDOFF_BYTES
-        )
-          throw new Error("One JSON file required");
-        await stageHandoff(await files[0].text());
+        const text = form.get("text");
+        if (!files.length && typeof text === "string") {
+          // A message shared from the phone's Messages app.
+          const { batch } = await parseMpesaText(text);
+          if (!batch) throw new Error("No M-Pesa message found");
+          await stageHandoff(JSON.stringify(batch));
+        } else {
+          if (
+            files.length !== 1 ||
+            typeof files[0] === "string" ||
+            files[0].size > MAX_HANDOFF_BYTES
+          )
+            throw new Error("One JSON file required");
+          await stageHandoff(await files[0].text());
+        }
         return Response.redirect(
           new URL("/transaction-inbox/", self.location.origin).href,
           303,
@@ -46,7 +55,7 @@ self.addEventListener("fetch", (event) => {
       } catch {
         // Never forward failed shares or their contents to hosting.
         return new Response(
-          "Pennywise could not save this share locally. Keep the companion queue and retry using Transaction Inbox's file picker. No ledger records were changed.",
+          "Pennywise couldn't read this as an M-Pesa or bank message. Copy it and paste it in Transaction Inbox instead. Nothing was changed.",
           {
             status: 400,
             headers: {

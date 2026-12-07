@@ -286,28 +286,15 @@ export function BusinessesPage() {
     <>
       <PageHead
         title="Businesses & distributions"
-        subtitle="Business-owned cash is separate from your personal money. Profit shares are estimates until actually distributed."
+        subtitle="Business money, kept separate from yours."
         action={
           <AddButton onClick={() => businessDialog()}>Add business</AddButton>
         }
       />
       {!s.businesses.length && (
         <Empty title="Keep business money separate">
-          Add the business and ownership, then its cash account. Existing
-          records are not automatically reclassified.
+          Add a business, then its bank account.
         </Empty>
-      )}
-      {s.incomes.some(
-        (i) =>
-          i.type === "Business income" &&
-          !i.businessId &&
-          !s.accounts.find((a) => a.id === i.accountId)?.businessId,
-      ) && (
-        <p className="notice warning">
-          Legacy Business income sources remain unchanged. Review their linked
-          accounts before explicitly assigning business ownership; the app will
-          not guess.
-        </p>
       )}
       {s.businesses.map((b) => {
         const stats = businessStats(s, b.id);
@@ -475,13 +462,7 @@ export function BusinessesPage() {
           </Card>
         );
       })}
-      <p className="notice">
-        Business figures use recorded cash receipts and operating costs, plus
-        any explicitly entered opening retained profit. Ownership does not
-        override partnership agreements, taxes or unrecorded obligations.
-        Account transfers and partner payouts are not operating revenue or
-        expenses.
-      </p>
+      <p className="notice">Based on the income and costs you've recorded.</p>
     </>
   );
 }
@@ -630,17 +611,12 @@ export function AllowanceWorkspace() {
       <div className="card-head">
         <div>
           <h2>Allowances & allocation plans</h2>
-          <p>
-            Keep advanced planning alongside the forecast. Each allowance uses
-            one linked budget, not a second expense ledger.
-          </p>
         </div>
         <AddButton onClick={create}>Plan an allowance</AddButton>
       </div>
       {!s.allowances.length && (
         <p>
-          For example, plan 100,000 across rent, groceries, transport, savings
-          and miscellaneous. Record actual income separately.
+          For example, split 100,000 across rent, food, transport and savings.
         </p>
       )}
       {s.allowances.map((p) => {

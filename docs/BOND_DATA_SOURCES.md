@@ -17,7 +17,7 @@ Direct GET/HEAD succeeded from this machine; headers lacked
 Access-Control-Allow-Origin. A fixed-upstream same-origin adapter was therefore
 necessary for live browser listing access. Local Vite access was exercised.
 The Pages Function is optional for ordinary offline/manual financial operation.
-See DEPLOYMENT_REPORT.md for hosted publication and verification status.
+See archive/DEPLOYMENT_REPORT.md for hosted publication and verification status.
 
 The reviewed fallback catalogue covers IFB1/2019/016, IFB1/2021/018 and
 IFB1/2021/021. Their coupon calendars are the explicit remaining dates in the

@@ -74,7 +74,10 @@ export function buildSupportReport(
       statusRead: metadata === undefined ? "unavailable" : "available",
       drive: {
         configured: environment.driveConfigured,
-        automaticEnabled: flag(config.enabled),
+        automaticEnabled:
+          typeof config.frequency === "string"
+            ? config.frequency !== "off"
+            : flag(config.enabled),
         queueStatus: status,
         pendingSnapshot:
           status === "unknown" ? null : queue.pending !== undefined,

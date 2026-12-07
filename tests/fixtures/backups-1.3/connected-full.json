@@ -1,0 +1,491 @@
+{
+  "format": "pennywise-full-backup",
+  "backupVersion": 1,
+  "schemaVersion": 5,
+  "appVersion": "1.3.0",
+  "createdAt": "2026-12-06T17:54:46.799Z",
+  "data": {
+    "version": 5,
+    "revision": 0,
+    "settings": {
+      "currency": "KES",
+      "theme": "dark",
+      "setup": true,
+      "demo": true,
+      "activeBudgetId": "15af69e1-d1ab-4ab3-9d7c-03623bf23e5a",
+      "allowanceDays": 30,
+      "backupDays": 7,
+      "backupTransactions": 25,
+      "lastBackupTransactionCount": 0,
+      "lastBackupAppVersion": ""
+    },
+    "accounts": [
+      {
+        "id": "9bcafb9f-85e9-4e3c-823d-92c708b51aff",
+        "name": "TEST personal bank",
+        "kind": "bank",
+        "opening": 100000000,
+        "restricted": 0,
+        "notes": "Fictional example only"
+      },
+      {
+        "id": "27626aee-7d4a-488e-a4d8-5d17b2e92f10",
+        "name": "TEST personal savings",
+        "kind": "savings",
+        "opening": 2000000,
+        "restricted": 0,
+        "notes": "Fictional example only"
+      },
+      {
+        "id": "9a8bca68-b91e-4a73-ba82-2df9fc65e4ec",
+        "name": "TEST business bank",
+        "kind": "bank",
+        "opening": 0,
+        "restricted": 0,
+        "notes": "Fictional business-owned account",
+        "businessId": "0d0b9442-4232-4d5c-a1fb-e0ac6c3e1479"
+      }
+    ],
+    "transactions": [
+      {
+        "id": "80766594-fbf8-4044-904d-082224980d53",
+        "type": "income",
+        "amount": 10000000,
+        "date": "2026-12-06",
+        "description": "TEST Salary",
+        "category": "Salary",
+        "subcategory": "",
+        "accountId": "9bcafb9f-85e9-4e3c-823d-92c708b51aff",
+        "paymentMethod": "",
+        "notes": "Fictional preview example",
+        "recurringReference": ""
+      },
+      {
+        "id": "d5211bca-3d28-4074-b059-25e46b312ca2",
+        "type": "income",
+        "amount": 20000000,
+        "date": "2026-12-06",
+        "description": "TEST Business revenue",
+        "category": "Business revenue",
+        "subcategory": "",
+        "accountId": "9a8bca68-b91e-4a73-ba82-2df9fc65e4ec",
+        "paymentMethod": "",
+        "notes": "Fictional preview example",
+        "recurringReference": ""
+      },
+      {
+        "id": "7edfc54a-30e2-4fd7-8455-ab2149946a23",
+        "type": "expense",
+        "amount": 4000000,
+        "date": "2026-12-06",
+        "description": "TEST Business operating costs",
+        "category": "Business operating costs",
+        "subcategory": "",
+        "accountId": "9a8bca68-b91e-4a73-ba82-2df9fc65e4ec",
+        "paymentMethod": "",
+        "notes": "Fictional preview example",
+        "recurringReference": ""
+      },
+      {
+        "id": "724fd032-63eb-476e-9380-57355477e6bf",
+        "type": "transfer",
+        "amount": 6000000,
+        "date": "2026-12-06",
+        "description": "Distribution: TEST shared business / to me",
+        "category": "Business distribution",
+        "subcategory": "",
+        "accountId": "9a8bca68-b91e-4a73-ba82-2df9fc65e4ec",
+        "destinationId": "9bcafb9f-85e9-4e3c-823d-92c708b51aff",
+        "relatedId": "0d0b9442-4232-4d5c-a1fb-e0ac6c3e1479",
+        "paymentMethod": "",
+        "notes": "",
+        "businessMovement": "owner_distribution",
+        "recurringReference": ""
+      },
+      {
+        "id": "37d8a936-8ede-497d-a33f-c6fc5e1dafbf",
+        "type": "expense",
+        "amount": 2000000,
+        "date": "2026-12-06",
+        "description": "Distribution: TEST shared business / TEST partner",
+        "category": "Business distribution",
+        "subcategory": "",
+        "accountId": "9a8bca68-b91e-4a73-ba82-2df9fc65e4ec",
+        "paymentMethod": "",
+        "notes": "",
+        "businessMovement": "partner_distribution",
+        "partnerName": "TEST partner",
+        "recurringReference": ""
+      },
+      {
+        "id": "49117b44-0819-4569-a094-b48c130b7144",
+        "type": "expense",
+        "amount": 1700000,
+        "date": "2026-12-06",
+        "description": "TEST Groceries",
+        "category": "Groceries",
+        "subcategory": "",
+        "accountId": "9bcafb9f-85e9-4e3c-823d-92c708b51aff",
+        "paymentMethod": "",
+        "notes": "Fictional preview example",
+        "recurringReference": ""
+      },
+      {
+        "id": "d29ad99d-a43e-4048-9d73-d533662d6b38",
+        "type": "expense",
+        "amount": 300000,
+        "date": "2026-12-06",
+        "description": "TEST Unexpected repair",
+        "category": "Unexpected repair",
+        "subcategory": "",
+        "accountId": "9bcafb9f-85e9-4e3c-823d-92c708b51aff",
+        "paymentMethod": "",
+        "notes": "Fictional preview example",
+        "recurringReference": ""
+      },
+      {
+        "id": "ded2b95d-0699-4d8d-bda6-2c48f449043e",
+        "type": "expense",
+        "amount": 600000,
+        "date": "2026-12-06",
+        "description": "TEST Personal",
+        "category": "Personal",
+        "subcategory": "",
+        "accountId": "9bcafb9f-85e9-4e3c-823d-92c708b51aff",
+        "paymentMethod": "",
+        "notes": "Fictional preview example",
+        "recurringReference": ""
+      },
+      {
+        "id": "565feaef-66f2-4e19-8055-e58e6316ecb2",
+        "type": "liability_repayment",
+        "amount": 500000,
+        "date": "2026-12-06",
+        "description": "TEST Debt repayment",
+        "category": "Debt repayment",
+        "subcategory": "",
+        "accountId": "9bcafb9f-85e9-4e3c-823d-92c708b51aff",
+        "relatedId": "067bd6bb-4ae5-4812-a538-1f46395d0e7b",
+        "paymentMethod": "",
+        "notes": "Fictional preview example",
+        "recurringReference": ""
+      },
+      {
+        "id": "180a61de-6aa0-48ae-bde8-81ffed9df0a0",
+        "type": "loan_recovery",
+        "amount": 300000,
+        "date": "2026-12-06",
+        "description": "TEST Loan recovery",
+        "category": "Loan recovery",
+        "subcategory": "",
+        "accountId": "9bcafb9f-85e9-4e3c-823d-92c708b51aff",
+        "relatedId": "6a30b0c4-9985-4802-9f44-5a52dd23c2aa",
+        "paymentMethod": "",
+        "notes": "Fictional preview example",
+        "recurringReference": ""
+      },
+      {
+        "id": "c36bf621-558e-42fa-9054-59f1263e5daf",
+        "type": "transfer",
+        "amount": 3000000,
+        "date": "2026-12-06",
+        "description": "TEST Savings",
+        "category": "Savings",
+        "subcategory": "",
+        "accountId": "9bcafb9f-85e9-4e3c-823d-92c708b51aff",
+        "destinationId": "27626aee-7d4a-488e-a4d8-5d17b2e92f10",
+        "paymentMethod": "",
+        "notes": "Fictional preview example",
+        "allowanceId": "c8ad2166-0758-4330-bded-24254bbbb98e",
+        "recurringReference": ""
+      },
+      {
+        "id": "d7d5eedf-1f52-4b7d-b65e-a9e1be359070",
+        "type": "transfer",
+        "amount": 400000,
+        "date": "2026-12-06",
+        "description": "Savings capture: Personal",
+        "category": "Personal",
+        "subcategory": "",
+        "accountId": "9bcafb9f-85e9-4e3c-823d-92c708b51aff",
+        "destinationId": "27626aee-7d4a-488e-a4d8-5d17b2e92f10",
+        "groupId": "0ba7e378-ee36-410e-a7f3-02dcabf6de1c",
+        "paymentMethod": "",
+        "notes": "Explicit allowance return: lowers the plan and records one actual savings transfer.",
+        "captureId": "0ba7e378-ee36-410e-a7f3-02dcabf6de1c",
+        "recurringReference": ""
+      }
+    ],
+    "incomes": [
+      {
+        "id": "c119393b-0817-45ee-beb6-8eddce4a85aa",
+        "name": "TEST future business distribution",
+        "type": "Investment distribution",
+        "description": "Projected, not actual cash",
+        "amount": 1000000,
+        "frequency": "one-off",
+        "reliability": "uncertain",
+        "taxBps": 0,
+        "accountId": "9bcafb9f-85e9-4e3c-823d-92c708b51aff",
+        "active": true,
+        "notes": "Fictional example",
+        "businessId": "0d0b9442-4232-4d5c-a1fb-e0ac6c3e1479",
+        "sourceAccountId": "9a8bca68-b91e-4a73-ba82-2df9fc65e4ec"
+      }
+    ],
+    "liabilities": [
+      {
+        "id": "067bd6bb-4ae5-4812-a538-1f46395d0e7b",
+        "name": "TEST creditor",
+        "principal": 2000000,
+        "date": "2026-12-06",
+        "due": "2026-12-26",
+        "priority": 1,
+        "accountId": "9bcafb9f-85e9-4e3c-823d-92c708b51aff",
+        "source": "",
+        "notes": "Pre-existing, already reflected in opening cash"
+      }
+    ],
+    "receivables": [
+      {
+        "id": "6a30b0c4-9985-4802-9f44-5a52dd23c2aa",
+        "name": "TEST borrower",
+        "principal": 1000000,
+        "date": "2026-12-06",
+        "due": "2026-12-26",
+        "priority": 1,
+        "accountId": "9bcafb9f-85e9-4e3c-823d-92c708b51aff",
+        "source": "",
+        "notes": "Pre-existing loan, not available cash",
+        "interestBps": 0,
+        "writtenOff": false
+      }
+    ],
+    "bonds": [],
+    "events": [
+      {
+        "id": "ebebbf48-f09e-4c0f-9eed-93878757f1e3",
+        "sourceId": "c119393b-0817-45ee-beb6-8eddce4a85aa",
+        "kind": "income",
+        "due": "2026-12-20",
+        "amount": 1000000,
+        "status": "expected",
+        "reliability": "uncertain",
+        "notes": "TEST projected distribution"
+      }
+    ],
+    "budgets": [
+      {
+        "id": "4bb179d9-c7ab-4a88-810b-a33890498f41",
+        "name": "SURVIVAL MODE",
+        "start": "2026-12-01",
+        "end": "2026-12-31",
+        "frequency": "monthly",
+        "profileId": "4bb179d9-c7ab-4a88-810b-a33890498f41",
+        "allocations": [],
+        "rollover": false,
+        "archived": false,
+        "notes": "Starting template. Enter your own allocations; no income assumptions."
+      },
+      {
+        "id": "6430291c-b2f2-438d-8057-644972dd7c2f",
+        "name": "PENNY-PINCHING MODE",
+        "start": "2026-12-01",
+        "end": "2026-12-31",
+        "frequency": "monthly",
+        "profileId": "6430291c-b2f2-438d-8057-644972dd7c2f",
+        "allocations": [],
+        "rollover": false,
+        "archived": false,
+        "notes": "Starting template. Enter your own allocations; no income assumptions."
+      },
+      {
+        "id": "4cf0a42d-7cd1-45e3-bff6-ee62b2c82495",
+        "name": "NORMAL MODE",
+        "start": "2026-12-01",
+        "end": "2026-12-31",
+        "frequency": "monthly",
+        "profileId": "4cf0a42d-7cd1-45e3-bff6-ee62b2c82495",
+        "allocations": [],
+        "rollover": false,
+        "archived": false,
+        "notes": "Starting template. Enter your own allocations; no income assumptions."
+      },
+      {
+        "id": "e2b46534-b4cd-4ee4-a80a-a322fbf0bc12",
+        "name": "COMFORTABLE MODE",
+        "start": "2026-12-01",
+        "end": "2026-12-31",
+        "frequency": "monthly",
+        "profileId": "e2b46534-b4cd-4ee4-a80a-a322fbf0bc12",
+        "allocations": [],
+        "rollover": false,
+        "archived": false,
+        "notes": "Starting template. Enter your own allocations; no income assumptions."
+      },
+      {
+        "id": "15af69e1-d1ab-4ab3-9d7c-03623bf23e5a",
+        "name": "Allowance: TEST monthly plan",
+        "start": "2026-12-01",
+        "end": "2026-12-31",
+        "frequency": "monthly",
+        "profileId": "15af69e1-d1ab-4ab3-9d7c-03623bf23e5a",
+        "allocations": [
+          {
+            "category": "Rent",
+            "amount": 2500000,
+            "essential": true,
+            "priority": 1,
+            "purpose": "spending",
+            "rolloverRule": "none",
+            "rolloverAmount": 0
+          },
+          {
+            "category": "Groceries",
+            "amount": 1500000,
+            "essential": true,
+            "priority": 1,
+            "purpose": "spending",
+            "rolloverRule": "none",
+            "rolloverAmount": 0
+          },
+          {
+            "category": "Transport",
+            "amount": 1000000,
+            "essential": true,
+            "priority": 1,
+            "purpose": "spending",
+            "rolloverRule": "none",
+            "rolloverAmount": 0
+          },
+          {
+            "category": "Personal",
+            "amount": 1000000,
+            "essential": false,
+            "priority": 1,
+            "purpose": "spending",
+            "rolloverRule": "none",
+            "rolloverAmount": 0
+          },
+          {
+            "category": "Savings",
+            "amount": 3000000,
+            "essential": false,
+            "priority": 1,
+            "purpose": "savings",
+            "rolloverRule": "none",
+            "rolloverAmount": 0
+          },
+          {
+            "category": "Miscellaneous",
+            "amount": 1000000,
+            "essential": false,
+            "priority": 1,
+            "purpose": "spending",
+            "rolloverRule": "none",
+            "rolloverAmount": 0
+          }
+        ],
+        "rollover": false,
+        "archived": false,
+        "notes": "Starting template. Enter your own allocations; no income assumptions."
+      }
+    ],
+    "necessities": [],
+    "reserves": [],
+    "rules": [],
+    "scenarios": [],
+    "recurring": [],
+    "occurrences": [],
+    "occasional": [],
+    "prepaids": [],
+    "captures": [
+      {
+        "id": "0ba7e378-ee36-410e-a7f3-02dcabf6de1c",
+        "budgetId": "15af69e1-d1ab-4ab3-9d7c-03623bf23e5a",
+        "category": "Personal",
+        "date": "2026-12-06",
+        "accountId": "9bcafb9f-85e9-4e3c-823d-92c708b51aff",
+        "actions": [
+          {
+            "kind": "transfer",
+            "amount": 400000,
+            "accountId": "27626aee-7d4a-488e-a4d8-5d17b2e92f10"
+          }
+        ],
+        "notes": "Explicit allowance return: lowers the plan and records one actual savings transfer.",
+        "allowanceId": "c8ad2166-0758-4330-bded-24254bbbb98e",
+        "reduceAllocation": true
+      }
+    ],
+    "reviews": [],
+    "audit": [],
+    "notifications": {
+      "inbox": [],
+      "rules": [],
+      "sources": []
+    },
+    "businesses": [
+      {
+        "id": "0d0b9442-4232-4d5c-a1fb-e0ac6c3e1479",
+        "name": "TEST shared business",
+        "ownershipBps": 5000,
+        "partners": [
+          {
+            "name": "TEST partner",
+            "ownershipBps": 5000
+          }
+        ],
+        "openingRetainedProfit": 0,
+        "notes": "Fictional ownership, not a financial assumption"
+      }
+    ],
+    "budgetChanges": [
+      {
+        "id": "e9a5b66b-d53a-431d-ae6a-f3a20beaea57",
+        "budgetId": "15af69e1-d1ab-4ab3-9d7c-03623bf23e5a",
+        "date": "2026-12-06",
+        "reason": "TEST fund unexpected repair",
+        "moves": [
+          {
+            "from": "Miscellaneous",
+            "to": "Unexpected repair",
+            "amount": 100000
+          },
+          {
+            "from": "Transport",
+            "to": "Unexpected repair",
+            "amount": 200000
+          }
+        ]
+      },
+      {
+        "id": "4a23c06a-65cb-4e8b-a00d-c61784289e2e",
+        "budgetId": "15af69e1-d1ab-4ab3-9d7c-03623bf23e5a",
+        "date": "2026-12-06",
+        "reason": "TEST cover grocery overspend",
+        "moves": [
+          {
+            "from": "Miscellaneous",
+            "to": "Groceries",
+            "amount": 200000
+          }
+        ]
+      }
+    ],
+    "allowances": [
+      {
+        "id": "c8ad2166-0758-4330-bded-24254bbbb98e",
+        "name": "TEST monthly plan",
+        "budgetId": "15af69e1-d1ab-4ab3-9d7c-03623bf23e5a",
+        "accountId": "9bcafb9f-85e9-4e3c-823d-92c708b51aff",
+        "amount": 10000000,
+        "notes": "Fictional existing-cash plan"
+      }
+    ]
+  },
+  "integrity": {
+    "algorithm": "SHA-256",
+    "digest": "4ed0b9320eeae052901e808363c41a0071dbc423ce5708bfceceadb2c35cbdac"
+  }
+}

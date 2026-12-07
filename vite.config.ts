@@ -91,6 +91,8 @@ export default defineConfig(({ command, mode }) => {
             method: "POST",
             enctype: "multipart/form-data",
             params: {
+              title: "title",
+              text: "text",
               files: [
                 { name: "transactions", accept: ["application/json", ".json"] },
               ],

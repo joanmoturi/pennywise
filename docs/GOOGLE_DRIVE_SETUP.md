@@ -47,7 +47,7 @@ tokens/consent are necessarily per-user and cannot safely be shared.
 6. Restart `npm run dev` locally. For production, set the shared public client
    ID in Pages and rebuild. Vite substitutes public VITE configuration at build
    time. Publishing the application does not configure this owner-controlled
-   Google project; see DEPLOYMENT_REPORT.md for publication evidence.
+   Google project; see archive/DEPLOYMENT_REPORT.md for publication evidence.
 7. Open Backup Centre and choose **Enable Google Drive Backup**. Select your
    Google account and grant permission. Separate application sign-in is
    optional, not required. The local workspace is bound to the selected Drive

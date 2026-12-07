@@ -93,5 +93,5 @@ production release. A real release must rebuild with the actual public client.
 Because there is no schema change, switching back to the previous application
 revision requires no new database migration. Keep a portable full backup before
 any release; never clear browser data to roll back a presentation issue.
-See [USABILITY_TEST_REPORT.md](USABILITY_TEST_REPORT.md) for actual checks and
+See [archive/USABILITY_TEST_REPORT.md](archive/USABILITY_TEST_REPORT.md) for actual checks and
 the distinction between synthetic-provider and user-reported real-account tests.

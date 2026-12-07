@@ -233,9 +233,6 @@ strong {
   gap: 4px;
   overflow-y: auto;
 }
-.sidebar-footer {
-  flex-shrink: 0;
-}
 .backup-reminder {
   display: flex;
   justify-content: space-between;
@@ -266,23 +263,6 @@ strong {
   color: #edcf90;
   background: #292637;
   box-shadow: inset 3px 0 #d8b56d;
-}
-.sidebar-footer {
-  border-top: 1px solid #2b3950;
-  margin-top: auto;
-  padding: 20px 12px 0;
-  display: grid;
-  gap: 6px;
-}
-.sidebar-footer svg {
-  color: #d8b56d;
-}
-.sidebar-footer strong {
-  font-size: 0.75rem;
-}
-.sidebar-footer small {
-  font-size: 0.62rem;
-  color: #aab6c9;
 }
 .workspace {
   min-width: 0;
@@ -1319,4 +1299,125 @@ pre {
   .grid.two {
     grid-template-columns: 1fr;
   }
+}
+
+/* Google Drive backup */
+.muted {
+  color: var(--muted);
+}
+.drive-backup h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.backup-summary {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 6px 16px;
+  margin: 0 0 16px;
+}
+.backup-summary dt {
+  color: var(--muted);
+}
+.backup-summary dd {
+  margin: 0;
+  font-weight: 600;
+}
+.drive-backup details,
+details.card {
+  margin-top: 16px;
+}
+.backup-list {
+  list-style: none;
+  padding: 0;
+  margin: 12px 0;
+}
+.backup-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+.password-field {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.password-field input {
+  flex: 1;
+}
+details.card {
+  padding: 14px 23px;
+  font-size: 1rem;
+  color: inherit;
+}
+details.card[open] {
+  padding-bottom: 23px;
+}
+details.card > summary,
+.drive-backup summary {
+  padding: 6px 0;
+  font-size: 0.95rem;
+  color: var(--muted);
+}
+.terms-gate {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+}
+.terms-gate .card {
+  max-width: 560px;
+  width: 100%;
+}
+.terms-gate ul {
+  padding-left: 20px;
+  line-height: 1.7;
+}
+.terms-text h3 {
+  margin-top: 16px;
+}
+.terms-gate {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+}
+.terms-gate .card {
+  max-width: 560px;
+  width: 100%;
+}
+.terms-gate ul {
+  padding-left: 20px;
+  line-height: 1.7;
+}
+.terms-text h3 {
+  margin-top: 16px;
+}
+.nav-more {
+  margin: 0;
+  display: grid;
+  gap: 4px;
+  color: inherit;
+  font-size: inherit;
+}
+.nav-more > summary {
+  padding: 11px 15px;
+  font-size: 0.83rem;
+  color: #aab6c9;
+}
+.nav-more[open] {
+  display: grid;
+}
+.nav-more > button {
+  width: 100%;
+}
+.nav-footer {
+  display: grid;
+  gap: 4px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid #2b3950;
 }

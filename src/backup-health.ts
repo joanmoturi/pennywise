@@ -1,4 +1,9 @@
-import type { BackupQueue, CloudConfig } from "./cloud-backup";
+import {
+  backupDue,
+  FREQUENCY_MS,
+  type BackupQueue,
+  type CloudConfig,
+} from "./cloud-backup";
 
 export interface BackupHealthInput {
   config: CloudConfig;
@@ -8,110 +13,122 @@ export interface BackupHealthInput {
   connected: boolean;
   unlocked: boolean;
   online: boolean;
+  now?: number;
 }
 export interface BackupHealth {
   label: string;
   message: string;
   action: string;
-  target: string;
   warning: boolean;
+  /** Drive backup is set up on this device. */
+  active: boolean;
+  /** One tap on the action can fix it: sign in to Google if needed, then back up. */
+  quick: boolean;
+}
+/** "Today, 14:02", "Yesterday, 09:10" or "3 Dec 2026". */
+export function backupTime(iso: string, now = Date.now()): string {
+  const date = new Date(iso);
+  if (!Number.isFinite(date.getTime())) return "Never";
+  const time = date.toLocaleTimeString(undefined, {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  const day = (d: Date) => new Date(d).setHours(0, 0, 0, 0);
+  const days = Math.round((day(new Date(now)) - day(date)) / 86400000);
+  if (days === 0) return `Today, ${time}`;
+  if (days === 1) return `Yesterday, ${time}`;
+  return date.toLocaleDateString(undefined, {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
 }
 export function backupHealth(input: BackupHealthInput): BackupHealth {
   const { config, queue, revision, configured, connected, unlocked, online } =
     input;
-  const currentVerified =
-    !queue.pending &&
-    queue.verifiedRevision === revision &&
-    Boolean(queue.lastFile) &&
-    Number.isFinite(Date.parse(queue.lastSuccess));
+  const now = input.now ?? Date.now();
   const result = (
     label: string,
     message: string,
     action: string,
-    target: string,
     warning = true,
-  ): BackupHealth => ({ label, message, action, target, warning });
+    quick = false,
+  ): BackupHealth => ({
+    label,
+    message,
+    action,
+    warning,
+    active: configured && Boolean(config.owner),
+    quick,
+  });
+  const when = backupTime(queue.lastSuccess, now);
+  const last =
+    when === "Never"
+      ? ""
+      : `Last backup: ${when.replace(/^(Today|Yesterday)/, (d) => d.toLowerCase())}.`;
   if (!configured)
     return result(
-      "Action needed",
-      "Google Drive backup is unavailable in this build. You can still download a manual backup.",
-      "Create a manual backup",
-      "backup-download",
+      "Backup off",
+      "Your data is only on this device. Download a copy to keep it safe.",
+      "Download a copy",
     );
-  if (!config.enabled)
+  if (!config.owner)
     return result(
-      "Backup is off",
-      "Automatic Drive backup is off. Your records stay on this device; a manual download is not a verified Drive backup.",
-      "Manage backups",
-      "drive-connect",
+      "Backup off",
+      "Your data is only on this device.",
+      "Turn on backup",
     );
   if (queue.status === "uploading" || queue.status === "uploaded")
-    return result(
-      "Backup in progress",
-      "Your snapshot is not confirmed safe in Drive until upload, read-back and validation finish.",
-      "View backup progress",
-      "backup-progress",
-      false,
-    );
-  if (!online && currentVerified)
-    return result(
-      "Backed up",
-      "The current local revision has a verified Drive snapshot. You are offline; new backups wait for a connection.",
-      "Create a manual backup",
-      "backup-download",
-      false,
-    );
+    return result("Backing up…", last, "View backup", false);
   if (!online)
     return result(
-      "Changes pending",
-      "You are offline. Local records are available; Drive backup can resume when you reconnect.",
-      "Create a manual backup",
-      "backup-download",
+      "Offline",
+      `${last} Backup resumes when you're online.`.trim(),
+      "View backup",
+      !last,
     );
-  if (!connected)
-    return result(
-      "Action needed",
-      "Reconnect the Google account linked to this workspace. Your saved backup preference is still enabled.",
-      "Review Google connection",
-      "drive-connect",
-    );
+  // Google sign-in lasts about an hour, so being signed out is normal; only a due
+  // backup needs the user, and then one tap signs in and backs up.
   if (!unlocked)
     return result(
-      "Action needed",
-      "Unlock encryption in this tab to resume backups. Your passphrase is never saved.",
-      "Unlock backup encryption",
-      "drive-passphrase",
+      "Passphrase needed",
+      "Set your backup passphrase to keep backing up.",
+      "Set passphrase",
     );
-  if (queue.status === "failed" || queue.status === "authorization required")
+  if (queue.status === "failed")
     return result(
-      "Action needed",
-      queue.message ||
-        "The last backup did not finish. Earlier verified backups and pending work are retained.",
-      "Review backup failure",
-      queue.status === "authorization required"
-        ? "drive-connect"
-        : "drive-backup-now",
+      "Backup failed",
+      queue.message || "The last backup didn't finish.",
+      "Try again",
+      true,
+      true,
     );
-  if (
-    queue.pending ||
-    queue.verifiedRevision !== revision ||
-    queue.status === "retry scheduled" ||
-    !queue.lastFile ||
-    !Number.isFinite(Date.parse(queue.lastSuccess))
-  )
+  if (queue.status === "retry scheduled")
     return result(
-      "Changes pending",
-      queue.status === "retry scheduled"
-        ? "The last attempt failed. Encrypted pending work is retained for retry while Pennywise is open."
-        : "This workspace has changes without a confirmed Drive backup. Back up now or leave Pennywise open for automatic backup.",
-      "Review pending backup",
-      "drive-backup-now",
+      "Will retry",
+      queue.message || "The last backup didn't finish. Retrying soon.",
+      "View backup",
     );
-  return result(
-    "Backed up",
-    "The current local revision has a verified Drive snapshot. Automatic backups run while Pennywise is open and unlocked.",
-    "View backup details",
-    "backup-progress",
-    false,
-  );
+  if (!last)
+    return result(
+      "Not backed up yet",
+      "Back up now to protect your data.",
+      "Back up now",
+      true,
+      true,
+    );
+  const upToDate = !queue.pending && queue.verifiedRevision === revision;
+  if (upToDate) return result("Backed up", last, "View backup", false);
+  if (config.frequency === "off")
+    return result("Changes not backed up", last, "Back up now", true, true);
+  const overdue =
+    now - Date.parse(queue.lastSuccess) >= 2 * FREQUENCY_MS[config.frequency];
+  const waitingForSignIn = !connected && backupDue(config, queue, now);
+  if (overdue || queue.pending || waitingForSignIn)
+    return result("Backup due", last, "Back up now", true, true);
+  // Recent changes wait for the next scheduled backup; that's normal, not a warning.
+  const next = backupDue(config, queue, now)
+    ? "Backing up shortly."
+    : `Next backup within a ${{ daily: "day", weekly: "week", monthly: "month" }[config.frequency]}.`;
+  return result("Backed up", `${last} ${next}`, "View backup", false);
 }

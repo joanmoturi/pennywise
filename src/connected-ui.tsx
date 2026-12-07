@@ -2,12 +2,55 @@ import { useMemo } from "react";
 import { useApp, type AppContext, type Field } from "./context";
 import { today, uid, type Budget } from "./domain";
 import { formatMoney, sum } from "./money";
-import { budgetActual, budgetFunding, rolloverAmount, summary } from "./engine";
+import { budgetActual, budgetFunding, rolloverAmount } from "./engine";
 import { effectiveAllocations, captured } from "./expense-engine";
 import { personalExpense, reallocateBudget } from "./connected-finance";
 import { editTransaction } from "./forms";
 import { Table, Button, Badge, Progress, Actions } from "./ui";
 
+/** Budget category fields: only Category and Amount show until "More options". */
+export const allocationFields: Field[] = [
+  { key: "category", label: "Category" },
+  { key: "amount", label: "Amount", type: "money" },
+  {
+    key: "purpose",
+    label: "What it's for",
+    type: "select",
+    advanced: true,
+    options: [
+      { value: "spending", label: "Spending" },
+      { value: "savings", label: "Savings" },
+      { value: "reserve", label: "Emergency or set-aside fund" },
+      { value: "debt", label: "Paying off debt" },
+    ],
+  },
+  { key: "essential", label: "Essential", type: "checkbox", advanced: true },
+  {
+    key: "priority",
+    label: "Priority (1 = first)",
+    type: "number",
+    advanced: true,
+  },
+  {
+    key: "rolloverRule",
+    label: "Money left at the end",
+    type: "select",
+    advanced: true,
+    options: [
+      { value: "none", label: "Don't carry over" },
+      { value: "full", label: "Carry all of it over" },
+      { value: "partial", label: "Carry over up to a limit" },
+      { value: "savings", label: "Move it to savings" },
+      { value: "manual", label: "Decide each time" },
+    ],
+  },
+  {
+    key: "rolloverAmount",
+    label: "Carry-over limit",
+    type: "money",
+    advanced: true,
+  },
+];
 export function allocationDialog(
   app: AppContext,
   budget: Budget,
@@ -15,37 +58,8 @@ export function allocationDialog(
 ) {
   const before = budget.allocations.find((a) => a.category === category);
   app.dialog({
-    title: "Budget category allocation",
-    fields: [
-      { key: "category", label: "Category" },
-      { key: "amount", label: "Allocation", type: "money" },
-      {
-        key: "purpose",
-        label: "Allocation purpose",
-        type: "select",
-        options: ["spending", "savings", "reserve", "debt"].map((value) => ({
-          value,
-          label: value,
-        })),
-      },
-      { key: "essential", label: "Essential", type: "checkbox" },
-      { key: "priority", label: "Priority", type: "number", advanced: true },
-      {
-        key: "rolloverRule",
-        label: "Category rollover rule",
-        type: "select",
-        advanced: true,
-        options: ["none", "full", "savings", "partial", "manual"].map(
-          (value) => ({ value, label: value }),
-        ),
-      },
-      {
-        key: "rolloverAmount",
-        label: "Partial rollover maximum",
-        type: "money",
-        advanced: true,
-      },
-    ],
+    title: before ? "Edit category" : "Add category",
+    fields: allocationFields,
     values: before
       ? { ...before }
       : {
@@ -206,40 +220,20 @@ export function BudgetActivity({
   }, [s, b]);
   return (
     <>
-      <p className="notice">
-        Actual personal cash after protected money and liabilities:{" "}
-        <strong>{fmt(summary(s).available)}</strong>. A budget limit is a plan,
-        not another account balance.
-      </p>
       <div className="actions">
         <Button
           secondary
           disabled={b.archived || b.start > today() || b.end < today()}
           onClick={() => fundingDialog(app, b)}
         >
-          Reallocate funding
-        </Button>
-        <Button secondary onClick={() => app.navigate("transactions")}>
-          All transactions
+          Move money between categories
         </Button>
       </div>
       {!model.rows.length ? (
-        <p className="notice">
-          Add planned categories or record an expense. Unexpected spending will
-          appear here too.
-        </p>
+        <p className="muted">No categories yet. Add one to start.</p>
       ) : (
         <Table
-          headers={[
-            "Category",
-            "Purpose",
-            "Original budget",
-            "Current limit",
-            "Spent / funded",
-            "Remaining",
-            "Status",
-            "Actions",
-          ]}
+          headers={["Category", "Budget", "Spent", "Left", "Status", "Actions"]}
         >
           {model.rows.map((row) => (
             <tr key={row.category}>
@@ -254,15 +248,15 @@ export function BudgetActivity({
                         {t.date} / {t.description} / {fmt(t.amount)}
                       </p>
                     ))}
-                  <small>
-                    Latest 10 period cash entries. Prepaid recognition is
-                    included in spent, not recorded as a second cash expense.
-                  </small>
+                  <small>Latest 10 payments.</small>
                 </details>
               </td>
-              <td>{row.a?.purpose ?? "spending"}</td>
-              <td>{fmt(row.original)}</td>
-              <td>{fmt(row.planned)}</td>
+              <td>
+                {fmt(row.planned)}
+                {row.original !== row.planned && (
+                  <small className="muted"> (was {fmt(row.original)})</small>
+                )}
+              </td>
               <td>{fmt(row.actual)}</td>
               <td>
                 <Badge warning={row.remaining < 0}>{fmt(row.remaining)}</Badge>
