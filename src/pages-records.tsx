@@ -8,6 +8,8 @@ import {
   type Budget,
   type PaymentEvent,
   type Transaction,
+  netWorthParts,
+  type NetWorthPart,
 } from "./domain";
 import { sum, formatMoney } from "./money";
 import {
@@ -58,7 +60,18 @@ export function AccountsPage() {
   const app = useApp();
   const { state: s } = app;
   const fmt = (n: number) => formatMoney(n, s.settings.currency);
-  const balances = useMemo(() => accountBalances(s), [s]);
+  const month = thisMonth();
+  const [from, setFrom] = useState(month.from);
+  const [to, setTo] = useState(month.to);
+  const validRange = Boolean(from && to && from <= to);
+  const startBalances = useMemo(
+    () => accountBalances(s, addDays(from || month.from, -1)),
+    [s, from, month.from],
+  );
+  const balances = useMemo(
+    () => accountBalances(s, to || month.to),
+    [s, to, month.to],
+  );
   const position = summary(s);
   return (
     <>
@@ -84,9 +97,58 @@ export function AccountsPage() {
         <Metric
           label="Personal net position"
           value={fmt(position.netWorth)}
-          hint={`Business cash shown separately: ${fmt(position.businessCash)}`}
+          hint={
+            s.settings.netWorthExcludes?.length
+              ? `Not counted: ${s.settings.netWorthExcludes.map((p) => netWorthLabels[p].toLowerCase()).join(", ")}`
+              : `Business cash shown separately: ${fmt(position.businessCash)}`
+          }
         />
       </div>
+      <div className="actions">
+        <button
+          type="button"
+          className="text-button"
+          onClick={() => chooseNetWorthParts(app)}
+        >
+          Choose what counts in net position
+        </button>
+      </div>
+      {s.accounts.length > 0 && (
+        <div className="toolbar">
+          <label>
+            From
+            <input
+              aria-label="Balances from"
+              type="date"
+              value={from}
+              onChange={(e) => setFrom(e.target.value)}
+            />
+          </label>
+          <label>
+            To
+            <input
+              aria-label="Balances to"
+              type="date"
+              value={to}
+              onChange={(e) => setTo(e.target.value)}
+            />
+          </label>
+          {(from !== month.from || to !== month.to) && (
+            <Button
+              secondary
+              onClick={() => {
+                setFrom(month.from);
+                setTo(month.to);
+              }}
+            >
+              This month
+            </Button>
+          )}
+        </div>
+      )}
+      {!validRange && s.accounts.length > 0 && (
+        <p className="error">Choose a start date on or before the end date.</p>
+      )}
       {!s.accounts.length ? (
         <Empty title="Give your money a home">
           Add your bank, cash and mobile-money accounts.
@@ -110,6 +172,11 @@ export function AccountsPage() {
                   : "Personal / legacy account"}
               </Badge>
               <div className="big-number">{fmt(balances.get(a.id)!)}</div>
+              <p className="muted small">
+                Balance on {shortDate(to)} · started{" "}
+                {fmt(startBalances.get(a.id)!)} on {shortDate(from)} (
+                {change(balances.get(a.id)! - startBalances.get(a.id)!, fmt)})
+              </p>
               <p>Restricted: {fmt(a.restricted)}</p>
               <small>{a.notes}</small>
             </Card>
@@ -1362,3 +1429,46 @@ export function BudgetsPage() {
     </>
   );
 }
+
+const netWorthLabels: Record<NetWorthPart, string> = {
+  bonds: "Bonds",
+  receivables: "Money owed to me",
+  investments: "Investment accounts",
+  prepaids: "Prepaid items",
+};
+/** Lets a person leave non-cash holdings (e.g. bonds) out of net position. */
+function chooseNetWorthParts(app: ReturnType<typeof useApp>) {
+  const excluded = new Set(app.state.settings.netWorthExcludes ?? []);
+  app.dialog({
+    title: "What counts in net position",
+    description: "Untick anything you don't want added to your total.",
+    fields: netWorthParts.map((part) => ({
+      key: part,
+      label: netWorthLabels[part],
+      type: "checkbox" as const,
+    })),
+    values: Object.fromEntries(netWorthParts.map((p) => [p, !excluded.has(p)])),
+    submit: async (values) => {
+      const excludes = netWorthParts.filter((p) => !values[p]);
+      await app.mutate("Choose what counts in net position", (s) => {
+        if (excludes.length) s.settings.netWorthExcludes = excludes;
+        else delete s.settings.netWorthExcludes;
+      });
+    },
+  });
+}
+
+/** The current month, 1st to last day: the default range for balances. */
+function thisMonth() {
+  const now = today();
+  const [y, m] = now.split("-").map(Number);
+  const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  return { from: `${now.slice(0, 7)}-01`, to: `${now.slice(0, 7)}-${last}` };
+}
+const shortDate = (date: string) =>
+  new Date(`${date}T12:00:00`).toLocaleDateString(undefined, {
+    day: "numeric",
+    month: "short",
+  });
+const change = (amount: number, fmt: (n: number) => string) =>
+  `${amount >= 0 ? "+" : "−"}${fmt(Math.abs(amount))}`;

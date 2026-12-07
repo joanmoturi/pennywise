@@ -17,7 +17,7 @@ async function firstAccount(page: Page) {
     .fill("TEST save account");
   await page
     .getByRole("dialog")
-    .getByLabel("Opening balance", { exact: true })
+    .getByLabel("Balance today", { exact: true })
     .fill("100000");
   await save(page);
 }
@@ -76,7 +76,7 @@ test("offline account, budget, recurring and transaction creates and edits survi
     .click();
   await page
     .getByRole("dialog")
-    .getByLabel("Opening balance", { exact: true })
+    .getByLabel("Balance today", { exact: true })
     .fill("120000");
   await save(page);
   await nav(page, "Budgets");

@@ -68,6 +68,8 @@ export function DriveBackupPanel() {
   const [error, setError] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  // Set when the old password is lost: the recovery key proves ownership instead.
+  const [recoveryKey, setRecoveryKey] = useState<string>();
   /** Backups already in Drive, found when setting up on a new device. */
   const [existing, setExisting] = useState<BackupFile[]>();
   const [files, setFiles] = useState<BackupFile[]>();
@@ -143,14 +145,21 @@ export function DriveBackupPanel() {
   /** Step 2: remember the password on this device, signing in first if needed. */
   async function savePassword() {
     if (!cloudBackup.session.account) await connect();
-    await cloudBackup.setPassphrase(password, password, app.repo);
+    await cloudBackup.setPassphrase(
+      password,
+      password,
+      app.repo,
+      recoveryKey?.trim().toLowerCase() || undefined,
+    );
     setPassword("");
+    setRecoveryKey(undefined);
     if ((await cloudConfig()).frequency === "off")
       await configureCloud({ frequency: "daily" });
   }
   /** New device: open the newest Drive backup and offer to replace local data. */
   async function restoreLatest() {
-    const secret = password;
+    const recovery = recoveryKey?.trim().toLowerCase();
+    const secret = recovery || password;
     await savePassword();
     const latest = (existing ?? (await cloudBackup.files())).find(
       (f) => f.verified,
@@ -160,6 +169,7 @@ export function DriveBackupPanel() {
     const opened = await cloudBackup.open(
       await cloudBackup.downloadFile(latest),
       secret,
+      Boolean(recovery),
     );
     setExisting(undefined);
     setPreview({ ...opened, localRevision });
@@ -277,15 +287,33 @@ export function DriveBackupPanel() {
           <h3>{found ? "Restore your backup" : "Create a backup password"}</h3>
           <p>
             {found
-              ? `Found a backup from ${backupTime(existing[0].createdTime)}. Enter the password you chose for it.`
+              ? `Found a backup from ${backupTime(existing[0].createdTime)}. ${recoveryKey === undefined ? "Enter the password you chose for it." : "Enter your recovery key and choose a new password."}`
               : "Write it down. You'll need it to restore on a new phone."}
           </p>
+          {found && recoveryKey !== undefined && (
+            <label>
+              Recovery key
+              <input
+                aria-label="Recovery key"
+                autoComplete="off"
+                spellCheck={false}
+                value={recoveryKey}
+                onChange={(e) => setRecoveryKey(e.target.value)}
+              />
+            </label>
+          )}
           <label>
-            Backup password
+            {found && recoveryKey !== undefined
+              ? "New backup password"
+              : "Backup password"}
             <span className="password-field">
               <input
                 id="drive-passphrase"
-                aria-label="Backup password"
+                aria-label={
+                  found && recoveryKey !== undefined
+                    ? "New backup password"
+                    : "Backup password"
+                }
                 type={showPassword ? "text" : "password"}
                 autoComplete={found ? "current-password" : "new-password"}
                 value={password}
@@ -325,6 +353,17 @@ export function DriveBackupPanel() {
                 >
                   Keep this device's data
                 </Button>
+                <button
+                  type="button"
+                  className="text-button"
+                  onClick={() =>
+                    setRecoveryKey((v) => (v === undefined ? "" : undefined))
+                  }
+                >
+                  {recoveryKey === undefined
+                    ? "Forgot it? Use recovery key"
+                    : "Use my password instead"}
+                </button>
               </>
             ) : (
               <Button

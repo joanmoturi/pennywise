@@ -220,15 +220,30 @@ export function summary(s: State, asOf = today()) {
         ),
       ),
   );
+  const investments = sum(
+    s.accounts
+      .filter((a) => personal(a.id) && a.kind === "investment")
+      .map((a) => balances.get(a.id)!),
+  );
+  const prepaid = sum(
+    s.prepaids
+      .filter((p) => personal(p.accountId))
+      .map((p) => prepaidBalance(s, p, asOf)),
+  );
   const assets = sum([
     sum(
       s.accounts.filter((a) => personal(a.id)).map((a) => balances.get(a.id)!),
     ),
     bondAssets,
     receivables,
-    ...s.prepaids
-      .filter((p) => personal(p.accountId))
-      .map((p) => prepaidBalance(s, p, asOf)),
+    prepaid,
+  ]);
+  const excluded = new Set(s.settings.netWorthExcludes ?? []);
+  const leftOut = sum([
+    excluded.has("bonds") ? bondAssets : 0,
+    excluded.has("receivables") ? receivables : 0,
+    excluded.has("investments") ? investments : 0,
+    excluded.has("prepaids") ? prepaid : 0,
   ]);
   const available = sum([liquid, -restricted, -reserves, -liabilities]);
   const month = asOf.slice(0, 7);
@@ -243,7 +258,8 @@ export function summary(s: State, asOf = today()) {
     receivables,
     assets,
     available,
-    netWorth: sum([assets, -liabilities]),
+    netWorth: sum([assets, -leftOut, -liabilities]),
+    bondAssets,
     businessCash: sum(
       s.accounts
         .filter((a) => a.businessId && a.kind !== "investment")

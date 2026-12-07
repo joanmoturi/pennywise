@@ -245,14 +245,14 @@ describe("encrypted account-bound workspace synchronization", () => {
     const before = await b.repo.read();
     await expect(
       b.sync.unlock("wrong TEST passphrase", "wrong TEST passphrase"),
-    ).rejects.toThrow("Cannot unlock");
+    ).rejects.toThrow(/doesn't open|couldn't be opened/);
     const text = remote.snapshots.get(remote.current!.id)!;
     await expect(
       inspectCloudBackup(text, secret, false, "firebase:other:TEST-owner:main"),
-    ).rejects.toThrow("Cannot unlock");
+    ).rejects.toThrow(/doesn't open|couldn't be opened/);
     remote.corrupt = true;
     await expect(b.sync.unlock(secret, secret)).rejects.toThrow(
-      "Cannot unlock",
+      /doesn't open|couldn't be opened/,
     );
     expect(await b.repo.read()).toEqual(before);
     remote.corrupt = false;

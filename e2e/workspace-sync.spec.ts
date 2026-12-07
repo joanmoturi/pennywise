@@ -19,7 +19,7 @@ async function addAccount(page: Page, name: string) {
   await page.getByRole("button", { name: "Add account", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Name", { exact: true }).fill(name);
-  await dialog.getByLabel("Opening balance", { exact: true }).fill("1234");
+  await dialog.getByLabel("Balance today", { exact: true }).fill("1234");
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(dialog).toHaveCount(0);
 }
@@ -298,7 +298,9 @@ test("reload locks encryption and a different Google UID cannot inherit the loca
   await nav(page, "Backup Centre");
   await expect(panel(page).getByText(/Sync: off/)).toBeVisible();
   await connect(page, "incorrect synthetic passphrase");
-  await expect(panel(page).getByRole("alert")).toContainText("Cannot unlock");
+  await expect(panel(page).getByRole("alert")).toContainText(
+    /doesn't open|couldn't be opened/,
+  );
   await panel(page)
     .getByRole("button", { name: "Pause and Disconnect Sync", exact: true })
     .click();

@@ -106,7 +106,7 @@ describe("cloud authenticated encryption", () => {
     const text = await createCloudBackup(fixture(), passphrase, deviceId);
     await expect(
       inspectCloudBackup(text, "wrong synthetic phrase"),
-    ).rejects.toThrow(/Cannot unlock/);
+    ).rejects.toThrow(/doesn't open|couldn't be opened/);
     for (const change of [
       (e: Record<string, unknown>) => {
         e.data = "AAAA";
@@ -189,7 +189,7 @@ describe("remembered device key", () => {
     expect((await inspectCloudBackup(second, key)).state).toEqual(state);
     await expect(
       inspectCloudBackup(first, "wrong synthetic phrase"),
-    ).rejects.toThrow(/Cannot unlock/);
+    ).rejects.toThrow(/doesn't open|couldn't be opened/);
   });
   it("does not open backups made under another passphrase's key", async () => {
     const other = await createCloudBackup(
@@ -199,7 +199,7 @@ describe("remembered device key", () => {
     );
     await expect(
       inspectCloudBackup(other, await deriveWrappingKey(passphrase)),
-    ).rejects.toThrow(/Cannot unlock/);
+    ).rejects.toThrow(/doesn't open|couldn't be opened/);
   });
 });
 describe("backup schedule", () => {
@@ -450,6 +450,37 @@ describe("scheduled Google Drive backup engine", () => {
       ).rejects.toThrow(/existing Google Drive backups/);
       await controller.setPassphrase(passphrase, passphrase, repo);
       expect(controller.unlocked).toBe(true);
+    } finally {
+      db.close();
+    }
+  });
+  it("replaces a waiting backup the current key can't open instead of failing forever", async () => {
+    // A backup queued by an earlier version: same passphrase, but its own salt.
+    const stale = await createCloudBackup(fixture(), passphrase, deviceId);
+    const pending = {
+      text: stale,
+      backupId: JSON.parse(stale).metadata.backupId as string,
+      revision: 1,
+      owner: (await cloudConfig()).owner,
+    };
+    await auxiliaryUpdate<BackupQueue>("cloud-queue", (q) => ({
+      ...(q as BackupQueue),
+      pending,
+    }));
+    const { db, repo, controller, upload } = await setupController();
+    try {
+      // Setting the password drops the old waiting copy...
+      expect((await backupQueue()).pending).toBeUndefined();
+      // ...and one queued later (e.g. by another tab) is rebuilt, not retried forever.
+      await auxiliaryUpdate<BackupQueue>("cloud-queue", (q) => ({
+        ...(q as BackupQueue),
+        pending,
+      }));
+      await controller.run(repo, true);
+      const queue = await backupQueue();
+      expect(queue.status).toBe("verified");
+      expect(upload.mock.calls[0][0]).not.toBe(stale);
+      expect(queue.verifiedRevision).toBe((await repo.read()).revision);
     } finally {
       db.close();
     }

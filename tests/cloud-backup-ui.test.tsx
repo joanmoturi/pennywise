@@ -105,6 +105,7 @@ describe("Google Drive backup screen", () => {
       passphrase,
       passphrase,
       app.repo,
+      undefined,
     );
     expect(cloudBackup.run).toHaveBeenCalledWith(app.repo, true);
     expect((await cloudConfig()).frequency).toBe("daily");
@@ -144,10 +145,52 @@ describe("Google Drive backup screen", () => {
       await screen.findByRole("button", { name: "Replace my data" }),
     ).toBeVisible();
     expect(download).toHaveBeenCalledWith(backup);
-    expect(open).toHaveBeenCalledWith("ciphertext", passphrase);
+    expect(open).toHaveBeenCalledWith("ciphertext", passphrase, false);
     expect(cloudBackup.run).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Replace my data" }));
     expect(app.confirm).toHaveBeenCalled();
+  });
+  it("restores with a recovery key when the old password is lost, then sets a new password", async () => {
+    const backup = {
+      id: "file-1",
+      size: 2048,
+      createdTime: new Date().toISOString(),
+      backupId: crypto.randomUUID(),
+      verified: true,
+      protected: false,
+    };
+    vi.mocked(cloudBackup.files).mockResolvedValue([backup]);
+    const state = await app.repo.read();
+    vi.spyOn(cloudBackup, "downloadFile").mockResolvedValue("ciphertext");
+    const open = vi.spyOn(cloudBackup, "open").mockResolvedValue({
+      state,
+      createdAt: backup.createdTime,
+      appVersion: "test",
+      integrityVerified: true,
+    });
+    const key = "ab".repeat(32);
+    render(<DriveBackupPanel />);
+    await connect();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Forgot it? Use recovery key" }),
+    );
+    fireEvent.change(screen.getByLabelText("Recovery key"), {
+      target: { value: ` ${key.toUpperCase()} ` },
+    });
+    fireEvent.change(screen.getByLabelText("New backup password"), {
+      target: { value: passphrase },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Restore my data" }));
+    expect(
+      await screen.findByRole("button", { name: "Replace my data" }),
+    ).toBeVisible();
+    expect(cloudBackup.setPassphrase).toHaveBeenCalledWith(
+      passphrase,
+      passphrase,
+      app.repo,
+      key,
+    );
+    expect(open).toHaveBeenCalledWith("ciphertext", key, true);
   });
   it("changes the automatic schedule", async () => {
     unlocked = true;

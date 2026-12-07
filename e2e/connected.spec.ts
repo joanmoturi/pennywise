@@ -248,7 +248,7 @@ test("complete connected monthly workflow reconciles every page, offline state a
     .fill("TEST monthly bank");
   await page
     .getByRole("dialog")
-    .getByLabel("Opening balance", { exact: true })
+    .getByLabel("Balance today", { exact: true })
     .fill("1000000");
   await save(page);
   await nav(page, "Accounts");
@@ -263,7 +263,7 @@ test("complete connected monthly workflow reconciles every page, offline state a
     .selectOption("savings");
   await page
     .getByRole("dialog")
-    .getByLabel("Opening balance", { exact: true })
+    .getByLabel("Balance today", { exact: true })
     .fill("20000");
   await save(page);
   await transaction(page, "income", "100000", "Salary", "TEST salary received");

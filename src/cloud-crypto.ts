@@ -172,6 +172,7 @@ export async function createCloudBackup(
     data: base64(new Uint8Array(data)),
   });
 }
+class WrongSecret extends Error {}
 export async function inspectCloudBackup(
   text: string,
   secret: Secret,
@@ -188,7 +189,9 @@ export async function inspectCloudBackup(
       );
     const wrapper = useRecovery ? envelope.recovery : envelope.password;
     if (!wrapper) throw new Error("No recovery key on this backup");
-    const raw = await unwrap(wrapper, secret, envelope.metadata);
+    const raw = await unwrap(wrapper, secret, envelope.metadata).catch(() => {
+      throw new WrongSecret();
+    });
     const key = await crypto.subtle.importKey("raw", raw, "AES-GCM", false, [
       "decrypt",
     ]);
@@ -206,9 +209,13 @@ export async function inspectCloudBackup(
     )
       throw new Error("Backup metadata does not match");
     return preview;
-  } catch {
+  } catch (error) {
     throw new Error(
-      "Cannot unlock backup. Check the passphrase or recovery key; the file may be damaged or incompatible.",
+      error instanceof WrongSecret
+        ? useRecovery
+          ? "That recovery key doesn't open this backup."
+          : "That password doesn't open this backup. Use the password you chose when you first turned on backup."
+        : "This backup file couldn't be opened. It may be damaged or from an unsupported version.",
     );
   }
 }

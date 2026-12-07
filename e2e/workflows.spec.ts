@@ -22,7 +22,7 @@ async function account(
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Name", { exact: true }).fill(name);
   await dialog.getByLabel("Account type").selectOption(kind);
-  await dialog.getByLabel("Opening balance").fill(amount);
+  await dialog.getByLabel("Balance today").fill(amount);
   await dialogSave(page);
 }
 async function transaction(

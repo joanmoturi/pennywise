@@ -484,3 +484,21 @@ describe("windfall workflow", () => {
     expect(() => allocateWindfall(s, "draw")).toThrow(/actual/);
   });
 });
+
+describe("net position choices", () => {
+  it("leaves out bonds (or other parts) only when chosen, without touching cash", async () => {
+    const { demoState } = await import("../src/demo");
+    const s = demoState();
+    const all = summary(s);
+    expect(all.bondAssets).toBeGreaterThan(0);
+    s.settings.netWorthExcludes = ["bonds"];
+    const noBonds = summary(validateState(s));
+    expect(noBonds.netWorth).toBe(all.netWorth - all.bondAssets);
+    expect(noBonds.liquid).toBe(all.liquid);
+    expect(noBonds.available).toBe(all.available);
+    s.settings.netWorthExcludes = ["bonds", "receivables"];
+    expect(summary(s).netWorth).toBe(
+      all.netWorth - all.bondAssets - all.receivables,
+    );
+  });
+});

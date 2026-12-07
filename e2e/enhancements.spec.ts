@@ -42,7 +42,7 @@ test("official review populates only a draft, preserves personal inputs and pers
     .fill("TEST lookup account");
   await page
     .getByRole("dialog")
-    .getByLabel("Opening balance", { exact: true })
+    .getByLabel("Balance today", { exact: true })
     .fill("100000");
   await page
     .getByRole("dialog")

@@ -11,7 +11,7 @@ async function account(page: Page, name: string) {
     .click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Name", { exact: true }).fill(name);
-  await dialog.getByLabel("Opening balance", { exact: true }).fill("4321");
+  await dialog.getByLabel("Balance today", { exact: true }).fill("4321");
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(dialog).toHaveCount(0);
 }
@@ -300,7 +300,7 @@ test("Overview shows backup status and backs up in one tap", async ({
   await page.getByRole("button", { name: "Add account", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Name", { exact: true }).fill("TEST second account");
-  await dialog.getByLabel("Opening balance", { exact: true }).fill("10");
+  await dialog.getByLabel("Balance today", { exact: true }).fill("10");
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await nav(page, "Overview");

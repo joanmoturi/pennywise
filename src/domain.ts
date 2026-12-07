@@ -54,6 +54,14 @@ export const frequencies = [
   "custom",
   "irregular",
 ] as const;
+/** Parts of net position a person can choose to leave out (e.g. bonds that aren't cash). */
+export const netWorthParts = [
+  "bonds",
+  "receivables",
+  "investments",
+  "prepaids",
+] as const;
+export type NetWorthPart = (typeof netWorthParts)[number];
 export const accountSchema = z
   .object({
     id,
@@ -472,6 +480,11 @@ export const stateSchema = z
         lastBackupAt: z.string().datetime().optional(),
         lastBackupTransactionCount: z.number().int().nonnegative(),
         lastBackupAppVersion: z.string(),
+        // Left out of net position. Optional so older backups stay valid.
+        netWorthExcludes: z
+          .array(z.enum(netWorthParts))
+          .max(netWorthParts.length)
+          .optional(),
       })
       .strict(),
     accounts: z.array(accountSchema).max(500),

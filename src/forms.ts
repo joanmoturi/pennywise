@@ -58,8 +58,9 @@ export function recordFields(s: State, kind: Collection): Field[] {
       f("kind", "Account type", "select", {
         options: options(["cash", "bank", "mobile", "investment", "savings"]),
       }),
-      f("opening", "Opening balance", "money", {
-        help: "Existing balance, not income. Record liabilities separately.",
+      // Shown as today's balance; the stored opening figure is derived from it.
+      f("balanceToday", "Balance today", "money", {
+        help: "What this account shows right now. Transactions you add are counted from here.",
       }),
       f("restricted", "Restricted portion", "money"),
       f("businessId", "Business ownership (optional)", "select", {
@@ -470,6 +471,13 @@ export function editRecord(
     values: record
       ? {
           ...record,
+          ...(kind === "accounts"
+            ? {
+                balanceToday: accountBalances(app.state, today()).get(
+                  record.id,
+                ),
+              }
+            : {}),
           ...(kind === "bonds" && "couponBps" in record
             ? {
                 exactCouponPercent:
@@ -479,7 +487,9 @@ export function editRecord(
               }
             : {}),
         }
-      : defaultRecord(app.state, kind),
+      : kind === "accounts"
+        ? { ...defaultRecord(app.state, kind), balanceToday: 0 }
+        : defaultRecord(app.state, kind),
     draftPanel,
     submit: async (values) =>
       app.mutate(`Save ${kind}`, (s) => {
@@ -519,6 +529,13 @@ export function editRecord(
             );
         }
         if (kind === "accounts") {
+          // Today's balance minus what's recorded up to today gives the opening.
+          const movement = record
+            ? (accountBalances(s, today()).get(record.id) ?? 0) -
+              (record as { opening: number }).opening
+            : 0;
+          values.opening = Number(values.balanceToday ?? 0) - movement;
+          delete values.balanceToday;
           if (
             record &&
             "businessId" in values &&

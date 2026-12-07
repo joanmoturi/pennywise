@@ -189,19 +189,25 @@ export class CloudBackupController {
     password: string,
     confirmation: string,
     repo: Repository,
+    recoveryKey?: string,
   ) {
     if (password !== confirmation) throw new Error("Passphrases don't match");
     if (password.length < 12) throw new Error("Use at least 12 characters");
     const drive = await this.repository();
     const latest = (await drive.list()).find((f) => f.verified);
     if (latest)
-      await inspectCloudBackup(await drive.download(latest), password).catch(
-        () => {
-          throw new Error(
-            "That passphrase doesn't open your existing Google Drive backups. Use the passphrase you chose before.",
-          );
-        },
-      );
+      // Existing backups prove ownership with the old password or a recovery key.
+      await inspectCloudBackup(
+        await drive.download(latest),
+        recoveryKey ?? password,
+        Boolean(recoveryKey),
+      ).catch(() => {
+        throw new Error(
+          recoveryKey
+            ? "That recovery key doesn't open your newest Google Drive backup."
+            : "That passphrase doesn't open your existing Google Drive backups. Use the passphrase you chose before, or your recovery key.",
+        );
+      });
     const keys: StoredKeys = { password: await deriveWrappingKey(password) };
     const config = await cloudConfig();
     const test = await createCloudBackup(
@@ -212,7 +218,14 @@ export class CloudBackupController {
     await inspectCloudBackup(test, password);
     await auxiliaryUpdate("cloud-key", () => keys);
     this.keys = keys;
-    await updateQueue({ retryAt: 0, message: "", status: "pending" });
+    // A copy waiting from before was locked with other keys; make a fresh one.
+    await updateQueue({
+      retryAt: 0,
+      attempts: 0,
+      message: "",
+      status: "pending",
+      pending: undefined,
+    });
   }
   /** Adds a recovery key to every future backup. Returns the key to show the user once. */
   async addRecoveryKey(recovery: string) {
@@ -284,6 +297,19 @@ export class CloudBackupController {
             lastAttempt: new Date().toISOString(),
             message: "",
           });
+          if (queue.pending) {
+            // The waiting copy is only a snapshot of local data. If the current key
+            // can't open it (made before the password was set), rebuild it.
+            const readable = await inspectCloudBackup(
+              queue.pending.text,
+              keys.password,
+            ).then(
+              () => true,
+              () => false,
+            );
+            if (!readable)
+              queue = await updateQueue({ pending: undefined, attempts: 0 });
+          }
           try {
             if (queue.pending && queue.pending.owner !== config.owner)
               throw new DriveError(

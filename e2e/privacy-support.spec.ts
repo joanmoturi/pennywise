@@ -30,7 +30,7 @@ async function addAccount(page: Page) {
   await dialog
     .getByLabel("Name", { exact: true })
     .fill("TEST private-support-account@example.test");
-  await dialog.getByLabel("Opening balance", { exact: true }).fill("987654.32");
+  await dialog.getByLabel("Balance today", { exact: true }).fill("987654.32");
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
 }

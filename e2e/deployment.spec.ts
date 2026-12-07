@@ -301,7 +301,7 @@ async function save(page: Page, name = "Save") {
 async function firstAccount(page: Page, name: string, opening = "12345.67") {
   await page.getByRole("button", { name: "Set up first account" }).click();
   await page.getByRole("dialog").getByLabel("Name", { exact: true }).fill(name);
-  await page.getByRole("dialog").getByLabel("Opening balance").fill(opening);
+  await page.getByRole("dialog").getByLabel("Balance today").fill(opening);
   await save(page);
 }
 async function expense(page: Page, description: string, amount = "122.34") {
