@@ -19,7 +19,7 @@ async function addAccount(page: Page, name: string) {
   await page.getByRole("button", { name: "Add account", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Name", { exact: true }).fill(name);
-  await dialog.getByLabel("Balance today", { exact: true }).fill("1234");
+  await dialog.getByLabel("Balance", { exact: true }).fill("1234");
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(dialog).toHaveCount(0);
 }

@@ -10,6 +10,7 @@ import {
   parseNotificationBatch,
   mappedAccount,
   approveRemembered,
+  mpesaBalanceGaps,
   suggestPosting,
   approveNotification,
   amendNotification,
@@ -33,6 +34,7 @@ export function NotificationInbox() {
   const s = app.state;
   const [selected, setSelected] = useState("");
   const [added, setAdded] = useState("");
+  const gaps = mpesaBalanceGaps(s);
   const [status, setStatus] = useState("");
   const [source, setSource] = useState("");
   const [account, setAccount] = useState("");
@@ -714,9 +716,14 @@ export function NotificationInbox() {
                   </td>
                   <td>
                     <Badge>{r.status}</Badge>
-                    <small>
-                      {r.reason} / deliveries {r.deliveries}
-                    </small>
+                    <small>{r.reason}</small>
+                    {gaps.has(r.id) && (
+                      <small className="error">
+                        Balance should be{" "}
+                        {formatMoney(gaps.get(r.id)!, s.settings.currency)}{" "}
+                        after the message before. One may be missing.
+                      </small>
+                    )}
                   </td>
                   <td>
                     <div className="actions">

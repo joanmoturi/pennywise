@@ -22,6 +22,8 @@ import { accountBalances } from "./engine";
 import { categoryPosition } from "./connected-finance";
 import { formatMoney } from "./money";
 
+const monthStart = () => `${today().slice(0, 8)}01`;
+
 export type Collection =
   | "accounts"
   | "incomes"
@@ -59,8 +61,17 @@ export function recordFields(s: State, kind: Collection): Field[] {
         options: options(["cash", "bank", "mobile", "investment", "savings"]),
       }),
       // Shown as today's balance; the stored opening figure is derived from it.
-      f("balanceToday", "Balance today", "money", {
-        help: "What this account shows right now. Transactions you add are counted from here.",
+      f("balanceToday", "Balance", "money", {
+        help: "What your bank or M-Pesa showed. Transactions you add are counted from here.",
+      }),
+      f("balanceAsOf", "As of", "select", {
+        options: [
+          { value: "now", label: "Right now" },
+          {
+            value: "month",
+            label: `Start of this month (${monthStart().slice(8)}/${monthStart().slice(5, 7)})`,
+          },
+        ],
       }),
       f("restricted", "Restricted portion", "money"),
       f("businessId", "Business ownership (optional)", "select", {
@@ -476,6 +487,7 @@ export function editRecord(
                 balanceToday: accountBalances(app.state, today()).get(
                   record.id,
                 ),
+                balanceAsOf: "now",
               }
             : {}),
           ...(kind === "bonds" && "couponBps" in record
@@ -488,7 +500,11 @@ export function editRecord(
             : {}),
         }
       : kind === "accounts"
-        ? { ...defaultRecord(app.state, kind), balanceToday: 0 }
+        ? {
+            ...defaultRecord(app.state, kind),
+            balanceToday: 0,
+            balanceAsOf: "now",
+          }
         : defaultRecord(app.state, kind),
     draftPanel,
     submit: async (values) =>
@@ -529,13 +545,19 @@ export function editRecord(
             );
         }
         if (kind === "accounts") {
-          // Today's balance minus what's recorded up to today gives the opening.
-          const movement = record
-            ? (accountBalances(s, today()).get(record.id) ?? 0) -
-              (record as { opening: number }).opening
-            : 0;
+          // The balance on the chosen day minus what's recorded up to then gives
+          // the opening. "Start of this month" is the close of the day before.
+          const until =
+            values.balanceAsOf === "month"
+              ? addDays(monthStart(), -1)
+              : today();
+          const id = record?.id ?? String(values.id);
+          const movement =
+            (accountBalances(s, until).get(id) ?? 0) -
+            (s.accounts.find((a) => a.id === id)?.opening ?? 0);
           values.opening = Number(values.balanceToday ?? 0) - movement;
           delete values.balanceToday;
+          delete values.balanceAsOf;
           if (
             record &&
             "businessId" in values &&

@@ -1,5 +1,5 @@
 import { today, uid, type State, type Transaction } from "./domain";
-import { outstanding, validateState } from "./engine";
+import { accountBalances, outstanding, validateState } from "./engine";
 import { fingerprint as statementFingerprint } from "./import";
 import { BANK_SOURCE, MPESA_SOURCE, REVIEW_SOURCE } from "./mpesa";
 import {
@@ -716,4 +716,71 @@ export function approveRemembered(s: State) {
     }
   }
   return added;
+}
+
+/**
+ * M-Pesa messages carry the balance after each transaction, so consecutive messages
+ * must agree: previous balance, minus (or plus) the amount and fee, is the next
+ * balance. Returns, per inbox id, what was expected where they don't agree, which
+ * usually means a message is missing in between.
+ */
+export function mpesaBalanceGaps(s: State) {
+  const items = s.notifications.inbox
+    .filter((r) => !["rejected", "duplicate"].includes(r.status))
+    .map((r) => ({ id: r.id, c: details(r) }))
+    .filter(
+      ({ c }) =>
+        c.source === MPESA_SOURCE &&
+        c.balance !== undefined &&
+        c.amount &&
+        c.occurredAt &&
+        c.direction !== "unknown",
+    )
+    .sort(
+      (a, b) =>
+        a.c.occurredAt!.localeCompare(b.c.occurredAt!) ||
+        a.c.reference!.localeCompare(b.c.reference!),
+    );
+  const gaps = new Map<string, number>();
+  for (let i = 1; i < items.length; i++) {
+    const prev = items[i - 1].c;
+    const c = items[i].c;
+    const change =
+      c.direction === "credit" ? c.amount! : -(c.amount! + (c.fee ?? 0));
+    const expected = prev.balance! + change;
+    if (expected !== c.balance) gaps.set(items[i].id, expected);
+  }
+  return gaps;
+}
+/**
+ * Compares each account with the balance in its latest added M-Pesa message.
+ * Pennywise counts whole days, so the check uses the last message of that day.
+ */
+export function mpesaBalanceCheck(s: State) {
+  const latest = new Map<string, NotificationCandidate>();
+  for (const r of s.notifications.inbox) {
+    const c = details(r);
+    const accountId = r.posting?.accountId;
+    if (
+      r.status !== "approved" ||
+      !accountId ||
+      c.source !== MPESA_SOURCE ||
+      c.balance === undefined ||
+      !c.occurredAt
+    )
+      continue;
+    const prev = latest.get(accountId);
+    if (!prev || prev.occurredAt! < c.occurredAt) latest.set(accountId, c);
+  }
+  return [...latest].map(([accountId, c]) => {
+    const date = transactionDate(c);
+    const pennywise = accountBalances(s, date).get(accountId) ?? 0;
+    return {
+      accountId,
+      date,
+      mpesa: c.balance!,
+      pennywise,
+      difference: c.balance! - pennywise,
+    };
+  });
 }

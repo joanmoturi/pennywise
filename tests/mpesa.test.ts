@@ -4,6 +4,8 @@ import { notificationBatchSchema } from "../src/notification-schema";
 import {
   approveNotification,
   approveRemembered,
+  mpesaBalanceCheck,
+  mpesaBalanceGaps,
   ingestNotifications,
   suggestPosting,
 } from "../src/notifications";
@@ -262,5 +264,44 @@ describe("suggestions when adding messages", () => {
       "Phone",
       "Phone",
     ]);
+  });
+});
+
+describe("M-Pesa balance checks", () => {
+  const sent = (code: string, at: string, amount: string, balance: string) =>
+    `${code} Confirmed. Ksh${amount} sent to JOHN SAMPLE 0700000002 on 7/12/26 at ${at}. New M-PESA balance is Ksh${balance}. Transaction cost, Ksh7.00.`;
+
+  it("flags a message whose balance doesn't follow the one before", async () => {
+    const s = fixture();
+    const { batch } = await parseMpesaText(
+      [
+        sent("TKA1B2C311", "1:00 PM", "100.00", "893.00"),
+        sent("TKA1B2C312", "2:00 PM", "100.00", "786.00"), // 893 - 107: fits
+        sent("TKA1B2C313", "4:00 PM", "100.00", "500.00"), // something missing
+      ].join("\n"),
+    );
+    ingestNotifications(s, batch);
+    const [, second, third] = s.notifications.inbox;
+    const gaps = mpesaBalanceGaps(s);
+    expect(gaps.has(second.id)).toBe(false);
+    expect(gaps.get(third.id)).toBe(67900);
+  });
+
+  it("compares the account with the latest added message", async () => {
+    const s = fixture();
+    const account = s.accounts[0];
+    const { batch } = await parseMpesaText(
+      sent("TKA1B2C321", "1:00 PM", "100.00", "893.00"),
+    );
+    ingestNotifications(s, batch);
+    approveNotification(s, s.notifications.inbox[0].id, {
+      classification: "expense",
+      accountId: account.id,
+      category: "Shopping",
+    });
+    const [check] = mpesaBalanceCheck(s);
+    expect(check).toMatchObject({ accountId: account.id, mpesa: 89300 });
+    account.opening += check.difference;
+    expect(mpesaBalanceCheck(s)[0].difference).toBe(0);
   });
 });

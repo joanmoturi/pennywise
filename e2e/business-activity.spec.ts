@@ -136,7 +136,7 @@ test("business history traces yesterday's pasted expenses and all labelled inflo
     .fill("TEST personal only");
   await page
     .getByRole("dialog")
-    .getByLabel("Balance today", { exact: true })
+    .getByLabel("Balance", { exact: true })
     .fill("50000");
   await save(page);
   const yesterday = addDays(today(), -1);

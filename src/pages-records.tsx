@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { CalendarDays, Copy, Check, Archive, Paperclip } from "lucide-react";
 import { useApp } from "./context";
+import { mpesaBalanceCheck } from "./notifications";
 import {
   uid,
   today,
@@ -73,6 +74,15 @@ export function AccountsPage() {
     [s, to, month.to],
   );
   const position = summary(s);
+  const mpesaChecks = useMemo(
+    () =>
+      new Map(
+        mpesaBalanceCheck(s)
+          .filter((c) => c.difference !== 0)
+          .map((c) => [c.accountId, c]),
+      ),
+    [s],
+  );
   return (
     <>
       <PageHead
@@ -177,6 +187,30 @@ export function AccountsPage() {
                 {fmt(startBalances.get(a.id)!)} on {shortDate(from)} (
                 {change(balances.get(a.id)! - startBalances.get(a.id)!, fmt)})
               </p>
+              {mpesaChecks.get(a.id) && (
+                <div className="notice">
+                  <p>
+                    M-Pesa says {fmt(mpesaChecks.get(a.id)!.mpesa)} after your
+                    last message ({shortDate(mpesaChecks.get(a.id)!.date)}).
+                    Pennywise shows {fmt(mpesaChecks.get(a.id)!.pennywise)}.
+                  </p>
+                  <Button
+                    secondary
+                    onClick={() =>
+                      void app.mutate("Match M-Pesa balance", (state) => {
+                        const check = mpesaBalanceCheck(state).find(
+                          (c) => c.accountId === a.id,
+                        );
+                        if (!check?.difference) return;
+                        state.accounts.find((x) => x.id === a.id)!.opening +=
+                          check.difference;
+                      })
+                    }
+                  >
+                    Use M-Pesa&apos;s balance
+                  </Button>
+                </div>
+              )}
               <p>Restricted: {fmt(a.restricted)}</p>
               <small>{a.notes}</small>
             </Card>
@@ -1253,7 +1287,10 @@ export function BudgetsPage() {
                     : " "}
               </span>
               <strong>{profile.name}</strong>
-              <small>{fmt(budgetStats(s, profile).planned)} planned</small>
+              <small>
+                {shortDate(profile.start)} – {shortDate(profile.end)} ·{" "}
+                {fmt(budgetStats(s, profile).planned)} planned
+              </small>
             </button>
           ))}
       </div>
@@ -1348,35 +1385,51 @@ export function BudgetsPage() {
         </div>
         <Button
           secondary
-          onClick={() =>
-            void app.mutate(
-              "Create next budget period with retained history",
-              (s) => {
-                const next = structuredClone(b);
-                next.id = uid();
-                next.start = addDays(b.end, 1);
-                next.end =
-                  b.frequency === "monthly"
-                    ? new Date(
-                        Date.UTC(
-                          Number(next.start.slice(0, 4)),
-                          Number(next.start.slice(5, 7)),
-                          0,
-                        ),
-                      )
-                        .toISOString()
-                        .slice(0, 10)
-                    : addDays(
-                        next.start,
-                        Math.round(
-                          (Date.parse(b.end) - Date.parse(b.start)) / 86400000,
-                        ),
-                      );
-                next.archived = false;
-                s.budgets.push(next);
-              },
-            )
-          }
+          onClick={() => {
+            const start = addDays(b.end, 1);
+            // The next period may already exist: show it instead of a second copy.
+            const existing = s.budgets.find(
+              (o) =>
+                o.profileId === b.profileId &&
+                o.start <= start &&
+                start <= o.end,
+            );
+            if (existing) {
+              setSelected(existing.id);
+              return;
+            }
+            const id = uid();
+            void app
+              .mutate(
+                "Create next budget period with retained history",
+                (s) => {
+                  const next = structuredClone(b);
+                  next.id = id;
+                  next.start = start;
+                  next.end =
+                    b.frequency === "monthly"
+                      ? new Date(
+                          Date.UTC(
+                            Number(next.start.slice(0, 4)),
+                            Number(next.start.slice(5, 7)),
+                            0,
+                          ),
+                        )
+                          .toISOString()
+                          .slice(0, 10)
+                      : addDays(
+                          next.start,
+                          Math.round(
+                            (Date.parse(b.end) - Date.parse(b.start)) /
+                              86400000,
+                          ),
+                        );
+                  next.archived = false;
+                  s.budgets.push(next);
+                },
+              )
+              .then(() => setSelected(id));
+          }}
         >
           {b.frequency === "monthly" ? "Start next month" : "Start next period"}
         </Button>
