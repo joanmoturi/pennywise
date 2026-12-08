@@ -102,6 +102,19 @@ describe("cloud authenticated encryption", () => {
       state,
     );
   });
+  it("backs up data holding empty (undefined) fields, as stored on a phone", async () => {
+    const state = fixture();
+    // IndexedDB keeps keys whose value is undefined; JSON files drop them.
+    (state.settings as Record<string, unknown>).netWorthExcludes = undefined;
+    const text = await createCloudBackup(state, passphrase, deviceId);
+    await expect(inspectCloudBackup(text, passphrase)).resolves.toBeTruthy();
+  });
+  it("says a backup made before the recovery key needs the password, not that it's damaged", async () => {
+    const text = await createCloudBackup(fixture(), passphrase, deviceId);
+    await expect(
+      inspectCloudBackup(text, newRecoveryKey(), true),
+    ).rejects.toThrow(/made before you created a recovery key/);
+  });
   it("rejects wrong passphrases, corrupted ciphertext, changed metadata and unsupported versions", async () => {
     const text = await createCloudBackup(fixture(), passphrase, deviceId);
     await expect(

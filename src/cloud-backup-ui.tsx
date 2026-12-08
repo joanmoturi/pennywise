@@ -244,7 +244,7 @@ export function DriveBackupPanel() {
       ? queue.message
       : "";
   const found = existing && existing.length > 0;
-  const tooShort = password.length > 0 && password.length < 12;
+  const tooShort = password.length < 12;
 
   const restorePreview = preview && (
     <div className="notice">

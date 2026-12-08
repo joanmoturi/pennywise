@@ -173,6 +173,7 @@ export async function createCloudBackup(
   });
 }
 class WrongSecret extends Error {}
+class NoRecoveryKey extends Error {}
 export async function inspectCloudBackup(
   text: string,
   secret: Secret,
@@ -188,7 +189,7 @@ export async function inspectCloudBackup(
         "Encrypted workspace belongs to another account or project",
       );
     const wrapper = useRecovery ? envelope.recovery : envelope.password;
-    if (!wrapper) throw new Error("No recovery key on this backup");
+    if (!wrapper) throw new NoRecoveryKey();
     const raw = await unwrap(wrapper, secret, envelope.metadata).catch(() => {
       throw new WrongSecret();
     });
@@ -211,11 +212,13 @@ export async function inspectCloudBackup(
     return preview;
   } catch (error) {
     throw new Error(
-      error instanceof WrongSecret
-        ? useRecovery
-          ? "That recovery key doesn't open this backup."
-          : "That password doesn't open this backup. Use the password you chose when you first turned on backup."
-        : "This backup file couldn't be opened. It may be damaged or from an unsupported version.",
+      error instanceof NoRecoveryKey
+        ? "This backup was made before you created a recovery key, so only your backup password opens it."
+        : error instanceof WrongSecret
+          ? useRecovery
+            ? "That recovery key doesn't open this backup."
+            : "That password doesn't open this backup. Use the password you chose when you first turned on backup."
+          : "This backup file couldn't be opened. It may be damaged or from an unsupported version.",
     );
   }
 }

@@ -24,6 +24,8 @@ interface Shape {
   pattern: RegExp;
   party?: (m: RegExpMatchArray) => string;
 }
+const party = (shape: Shape, m: RegExpMatchArray) =>
+  clean(shape.party?.(m) ?? "").slice(0, 200);
 const clean = (value: string) =>
   value
     .replace(/\s+/g, " ")
@@ -140,7 +142,7 @@ export async function parseMpesaCandidate(
       currency: "KES",
       direction: shape.direction,
       kind: shape.kind,
-      counterparty: clean(shape.party?.(m) ?? "").slice(0, 200) || undefined,
+      ...(party(shape, m) && { counterparty: party(shape, m) }),
       ...(fee !== undefined && { fee }),
       ...(balance !== undefined && { balance }),
       confidence: date ? 95 : 60,
@@ -248,7 +250,7 @@ export async function parseBankCandidate(
       currency: "KES",
       direction: shape.direction,
       kind: shape.kind,
-      counterparty: clean(shape.party?.(m) ?? "").slice(0, 200) || undefined,
+      ...(party(shape, m) && { counterparty: party(shape, m) }),
       ...(hint && { accountHint: hint }),
       confidence: date ? 85 : 70,
       missing: date ? [] : ["date (used the time it was added)"],

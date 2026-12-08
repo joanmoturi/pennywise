@@ -20,10 +20,14 @@ const fullBackupSchema = z
     data: z.unknown(),
   })
   .strict();
+// Mirrors JSON.stringify: keys holding undefined are dropped and undefined array
+// items become null, so the digest still matches after the file is saved and read.
 function canonical(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
+  if (Array.isArray(value))
+    return `[${value.map((v) => (v === undefined ? "null" : canonical(v))).join(",")}]`;
   if (typeof value === "object" && value !== null) {
     return `{${Object.keys(value)
+      .filter((key) => (value as Record<string, unknown>)[key] !== undefined)
       .sort()
       .map(
         (key) =>

@@ -201,11 +201,11 @@ export class CloudBackupController {
         await drive.download(latest),
         recoveryKey ?? password,
         Boolean(recoveryKey),
-      ).catch(() => {
+      ).catch((error: unknown) => {
+        // The reader already says whether the key is wrong or the backup has none.
+        if (recoveryKey) throw error;
         throw new Error(
-          recoveryKey
-            ? "That recovery key doesn't open your newest Google Drive backup."
-            : "That passphrase doesn't open your existing Google Drive backups. Use the passphrase you chose before, or your recovery key.",
+          "That passphrase doesn't open your existing Google Drive backups. Use the passphrase you chose before, or your recovery key.",
         );
       });
     const keys: StoredKeys = { password: await deriveWrappingKey(password) };
