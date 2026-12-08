@@ -548,7 +548,7 @@ export function FormDialog({
         )}
         {error && (
           <div className="error" role="alert" tabIndex={-1} ref={errorRef}>
-            <strong>Could not save. Your entries are still here.</strong>
+            <strong>Not saved yet. Your entries are kept.</strong>
             <p>{error}</p>
             {Object.entries(fieldErrors).map(([key, message]) => (
               <a

@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { parseMpesaText } from "../src/mpesa";
 import { notificationBatchSchema } from "../src/notification-schema";
-import { ingestNotifications } from "../src/notifications";
+import {
+  approveNotification,
+  approveRemembered,
+  ingestNotifications,
+  suggestPosting,
+} from "../src/notifications";
+import { fixture } from "./fixtures";
 import { initialState } from "../src/domain";
 
 // Synthetic messages in Safaricom's wording; names, numbers and codes are made up.
@@ -152,6 +158,109 @@ describe("bank SMS reader", () => {
     expect(batch!.candidates.map((x) => x.source)).toEqual([
       "mpesa.sms",
       "bank.sms",
+    ]);
+  });
+});
+
+describe("approving messages that needed review", () => {
+  it("lets the chosen type settle an unclear message, in or out", async () => {
+    const s = fixture();
+    const accountId = s.accounts[0].id;
+    const { batch } = await parseMpesaText(
+      "Dear Client, KES 750.00 on your account ending 4701 for JANE TEST on 01/12/2026. Ref QWE1234567.\n\n" +
+        "Dear Client, KES 120.00 processed for TEST SHOP on 02/12/2026. Ref QWE1234568.",
+    );
+    ingestNotifications(s, batch);
+    const [income, expense] = s.notifications.inbox;
+    expect(income.candidate.direction).toBe("unknown");
+    approveNotification(s, income.id, {
+      classification: "earned_income",
+      accountId,
+      category: "Rent",
+    });
+    approveNotification(s, expense.id, {
+      classification: "expense",
+      accountId,
+      category: "Shopping",
+    });
+    expect(s.notifications.inbox.map((r) => r.status)).toEqual([
+      "approved",
+      "approved",
+    ]);
+    expect(income.amended).toMatchObject({
+      direction: "credit",
+      kind: "received",
+    });
+    expect(s.transactions.slice(-2).map((t) => [t.type, t.amount])).toEqual([
+      ["income", 75000],
+      ["expense", 12000],
+    ]);
+  });
+});
+
+// Synthetic copies of real bank wording: "processed successfully", "Acc. ending with",
+// "MPESA SENDER". Names, numbers and references are made up.
+describe("bank SMS reader, real wording", () => {
+  it("reads all three shapes without review", async () => {
+    const result = await parseMpesaText(
+      [
+        "Dear Client, KES 6000.00 received in account ending 4701 from MPESA SENDER JANE TEST SAMPLE. Call +254700000000 for queries.",
+        "Dear Client, transaction of KES 300.00 to MPESA has been processed successfully, ref. TKA1B2C3ZZ to JOHN SAMPLE TEST For any queries contact us on  +254 20 0000000",
+        "Dear Client, KES 21000.00 has been deposited to Acc. ending with 4701. For any queries call +254 20 0000000",
+      ].join("\n"),
+    );
+    expect(result).toMatchObject({ read: 3, review: 0, skipped: 0 });
+    expect(
+      result.batch!.candidates.map((c) => [
+        c.kind,
+        c.amount,
+        c.counterparty,
+        c.accountHint,
+        c.reference,
+      ]),
+    ).toEqual([
+      ["received", 600000, "JANE TEST SAMPLE", "4701", undefined],
+      ["sent", 30000, "JOHN SAMPLE TEST", undefined, "TKA1B2C3ZZ"],
+      ["deposit", 2100000, undefined, "4701", undefined],
+    ]);
+  });
+});
+
+describe("suggestions when adding messages", () => {
+  const msg = (code: string, day: number) =>
+    `${code} Confirmed. Ksh20.00 sent to TEST DATA BUNDLES for account TEST DATA BUNDLES on ${day}/12/26 at 3:20 PM. New M-PESA balance is Ksh32.43. Transaction cost, Ksh0.00.`;
+
+  it("guesses obvious categories and remembers the last choice per payee", async () => {
+    const s = fixture();
+    const accountId = s.accounts[0].id;
+    ingestNotifications(
+      s,
+      (
+        await parseMpesaText(
+          [
+            msg("TKA1B2C301", 1),
+            msg("TKA1B2C302", 2),
+            msg("TKA1B2C303", 3),
+          ].join("\n"),
+        )
+      ).batch,
+    );
+    const [first] = s.notifications.inbox;
+    expect(suggestPosting(s, first)).toMatchObject({
+      remembered: false,
+      posting: { classification: "expense", category: "Airtime & data" },
+    });
+    expect(approveRemembered(s)).toBe(0);
+    approveNotification(s, first.id, {
+      classification: "expense",
+      accountId,
+      category: "Phone",
+    });
+    expect(approveRemembered(s)).toBe(2);
+    expect(s.notifications.inbox.map((r) => r.posting?.category)).toEqual([
+      "Phone",
+      "Phone",
+      "Phone",
     ]);
   });
 });

@@ -1475,15 +1475,10 @@ function validateExpenses(s: State) {
     if (
       p.recurringId &&
       !s.recurring.some(
-        (r) =>
-          r.id === p.recurringId &&
-          r.category === p.category &&
-          r.accountId === p.accountId,
+        (r) => r.id === p.recurringId && r.category === p.category,
       )
     )
-      throw new Error(
-        "Prepaid recurring source must match category and account",
-      );
+      throw new Error("Prepaid recurring source must match category");
     if (
       p.coverageEnd < p.coverageStart ||
       p.periods.length !== p.count ||

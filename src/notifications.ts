@@ -1,6 +1,7 @@
 import { today, uid, type State, type Transaction } from "./domain";
 import { outstanding, validateState } from "./engine";
 import { fingerprint as statementFingerprint } from "./import";
+import { BANK_SOURCE, MPESA_SOURCE, REVIEW_SOURCE } from "./mpesa";
 import {
   notificationBatchSchema,
   notificationCandidateSchema,
@@ -140,6 +141,16 @@ export function simulateNotification(
     };
   }
 }
+const receiptClasses: string[] = [
+  "earned_income",
+  "investment_income",
+  "bond_coupon",
+  "borrowed_funds",
+  "loan_repayment",
+  "refund",
+  "other_receipt",
+  "bond_principal",
+];
 function postingSafety(
   s: State,
   c: NotificationCandidate,
@@ -166,23 +177,17 @@ function postingSafety(
     );
   if (!s.accounts.some((a) => a.id === p.accountId))
     throw new Error("Choose an existing account");
-  const credit = [
-    "earned_income",
-    "investment_income",
-    "bond_coupon",
-    "borrowed_funds",
-    "loan_repayment",
-    "refund",
-    "other_receipt",
-    "bond_principal",
-  ];
-  if (credit.includes(p.classification) && c.direction !== "credit")
-    throw new Error("Receipt requires an unambiguous credit");
+  if (receiptClasses.includes(p.classification) && c.direction !== "credit")
+    throw new Error(
+      "This type is for money coming in, but the message shows money going out. Choose an expense or transfer type.",
+    );
   if (
     ["expense", "liability_repayment"].includes(p.classification) &&
     c.direction !== "debit"
   )
-    throw new Error("Payment requires an unambiguous debit");
+    throw new Error(
+      "This type is for money going out, but the message shows money coming in. Choose an income or receipt type.",
+    );
   if (p.classification === "transfer") {
     if (
       !p.destinationId ||
@@ -315,8 +320,29 @@ export function approveNotification(
     throw new Error(
       "Original capture is failed, excluded or balance-only; it cannot enter the ledger",
     );
-  const c = details(record);
   const p = postingSchema.parse(input);
+  let c = details(record);
+  if (!rule && (c.kind === "unknown" || c.direction === "unknown")) {
+    // A person reviewing an unclear message settles its direction by the type
+    // they choose. Automatic rules never do this (automaticBlock refuses unknowns).
+    const direction = receiptClasses.includes(p.classification)
+      ? "credit"
+      : ["expense", "liability_repayment", "transfer"].includes(
+            p.classification,
+          )
+        ? "debit"
+        : c.direction;
+    const kind =
+      c.kind !== "unknown"
+        ? c.kind
+        : p.classification === "transfer"
+          ? "transfer"
+          : direction === "credit"
+            ? "received"
+            : "sent";
+    c = notificationCandidateSchema.parse({ ...c, direction, kind });
+    record.amended = c;
+  }
   postingSafety(s, c, p, Boolean(rule));
   if (
     rule &&
@@ -592,4 +618,102 @@ export function resolveNotificationConflict(
     update === undefined
       ? "Conflict reviewed: original capture selected manually"
       : "Conflict reviewed: selected update retained as amended details";
+}
+
+/** The payee without phone numbers or paybill account numbers, for remembering choices. */
+export function payeeKey(c: NotificationCandidate) {
+  return normalize(
+    (c.counterparty ?? "")
+      .replace(/\(account [^)]*\)/i, "")
+      .replace(/\+?\d[\d ]{6,}/g, ""),
+  );
+}
+const guesses: [RegExp, string][] = [
+  [/data bundles|offers|airtime|tunukiwa/i, "Airtime & data"],
+  [/kplc|power/i, "Electricity"],
+  [/safaricom home|zuku|wi-?fi|fibre|internet/i, "Internet"],
+  [/e-?citizen|kra|ntsa/i, "Government fees"],
+  [/water/i, "Water"],
+];
+/** Picks the account an M-Pesa or bank message most likely belongs to. */
+export function guessAccount(s: State, c: NotificationCandidate) {
+  const mapped = mappedAccount(s, c)?.accountId;
+  if (mapped) return mapped;
+  if (c.source === MPESA_SOURCE)
+    return s.accounts.find((a) => /m-?pesa/i.test(a.name))?.id;
+  if (c.source !== BANK_SOURCE && c.source !== REVIEW_SOURCE) return undefined;
+  const hint = c.accountHint;
+  const banks = s.accounts.filter((a) => a.kind === "bank");
+  return (
+    (hint &&
+      s.accounts.find((a) => `${a.name} ${a.notes}`.includes(hint))?.id) ||
+    (banks.length === 1 ? banks[0].id : undefined)
+  );
+}
+/**
+ * Suggests how to record a message: the type and category last chosen for the same
+ * payee (remembered), else a guess from the payee's name. Simple types only, so a
+ * remembered choice never needs a linked record.
+ */
+export function suggestPosting(s: State, record: InboxRecord) {
+  const c = details(record);
+  const key = payeeKey(c);
+  const accountId = guessAccount(s, c);
+  const past = key
+    ? s.notifications.inbox
+        .filter(
+          (r) =>
+            r.status === "approved" &&
+            r.posting &&
+            r.id !== record.id &&
+            payeeKey(details(r)) === key &&
+            !r.posting.destinationId &&
+            !r.posting.relatedId &&
+            !r.posting.originalTransactionId,
+        )
+        .at(-1)?.posting
+    : undefined;
+  if (past)
+    return {
+      remembered: true,
+      posting: { ...past, accountId: accountId ?? past.accountId },
+    };
+  const credit = c.direction === "credit";
+  const guessed = guesses.find(([pattern]) =>
+    pattern.test(c.counterparty ?? ""),
+  );
+  return {
+    remembered: false,
+    posting: {
+      classification: credit ? "other_receipt" : "expense",
+      category:
+        guessed?.[1] ??
+        (c.kind === "withdrawal"
+          ? "Cash"
+          : credit
+            ? "Income"
+            : "Uncategorised"),
+      accountId,
+    },
+  };
+}
+/**
+ * Adds every pending message whose payee was recorded before, the same way as last
+ * time. Anything that can't be added stays pending; returns how many were added.
+ */
+export function approveRemembered(s: State) {
+  let added = 0;
+  for (const record of s.notifications.inbox) {
+    if (record.status !== "pending") continue;
+    const { remembered, posting } = suggestPosting(s, record);
+    if (!remembered || !posting.accountId) continue;
+    // Approval checks a trial copy first, so a failure leaves the item pending.
+    try {
+      approveNotification(s, record.id, posting as NotificationPosting);
+      if (record.transactionIds.length) added++;
+    } catch {
+      continue;
+    }
+  }
+  return added;
 }

@@ -159,7 +159,7 @@ const bankStart =
   /\b(?:Dear\s+(?:Valued\s+)?(?:Client|Customer)|Good\s+day)\b/gi;
 const bankMoney = String.raw`(?:KES|KSHS?)?\.?\s?([\d,]+(?:\.\d{1,2})?)`;
 const accountEnding =
-  /(?:a\/c|account)\s+(?:no\.?\s+)?(?:ending\s+(?:with\s+|in\s+)?)?[*xX]*(\d{3,4})\b/i;
+  /(?:a\/c|acc(?:ount|\.)?)\s*(?:no\.?\s+)?(?:ending\s+(?:with\s+|in\s+)?)?[*xX]*(\d{3,4})\b/i;
 const bankRef =
   /\bref(?:erence)?(?:\s*(?:no\.?|number))?\s*[:.]?\s*([A-Z0-9]{8,12})\b/i;
 const anyDate =
@@ -172,13 +172,13 @@ const shapesBank: Shape[] = [
       String.raw`${bankMoney}\s+(?:has\s+been\s+)?received\s+(?:in|into|to|on)\s+.*?\bfrom\s+(.+?)(?=\.\s|\.$|\s+(?:on|ref|call|for)\b|$)`,
       "i",
     ),
-    party: (m) => m[2],
+    party: (m) => m[2].replace(/^M-?PESA\s+SENDER\s+/i, ""),
   },
   {
     kind: "deposit",
     direction: "credit",
     pattern: new RegExp(
-      String.raw`${bankMoney}\s+has\s+been\s+deposited\s+(?:to|into|in)\s+your`,
+      String.raw`${bankMoney}\s+has\s+been\s+deposited\s+(?:to|into|in)\b`,
       "i",
     ),
   },
@@ -186,7 +186,7 @@ const shapesBank: Shape[] = [
     kind: "sent",
     direction: "debit",
     pattern: new RegExp(
-      String.raw`transaction\s+of\s+${bankMoney}\s+to\s+M-?PESA\s+has\s+been\s+(?:successfully\s+)?processed(?:.*?\b[A-Z0-9]{8,12}\s+to\s+(.+?)(?=\.\s|\.$|\s+for\s+(?:en|in)quir|\s+call\b|$))?`,
+      String.raw`transaction\s+of\s+${bankMoney}\s+to\s+M-?PESA\s+has\s+been\s+(?:successfully\s+)?processed(?:\s+successfully)?(?:.*?\b[A-Z0-9]{8,12}\s+to\s+(.+?)(?=\.\s|\.$|\s+for\s+(?:any\s+)?(?:en|in)quir|\s+for\s+any\b|\s+call\b|$))?`,
       "i",
     ),
     party: (m) => m[2] ?? "",

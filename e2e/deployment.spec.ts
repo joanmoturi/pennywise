@@ -170,13 +170,10 @@ test("offline POST share is intercepted locally, reviewed once and never uploade
     .click();
   await page.getByRole("button", { name: "Add to inbox", exact: true }).click();
   await expect(page.getByText("1 items.", { exact: false })).toBeVisible();
-  await page.getByRole("button", { name: "Review item", exact: true }).click();
-  await page
-    .getByRole("button", { name: "Approve manually", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Add", exact: true }).click();
   await page
     .getByRole("dialog")
-    .getByRole("combobox", { name: "Financial classification", exact: true })
+    .getByRole("combobox", { name: "Type", exact: true })
     .selectOption("other_receipt");
   await save(page);
   expect((await snapshot(page)).transactions).toHaveLength(1);
@@ -269,7 +266,7 @@ test("source mapping, explicit approval rules and schema-3 recovery preserve the
     .getByRole("combobox", { name: "Rule action", exact: true })
     .selectOption("approve");
   await dialog
-    .getByRole("combobox", { name: "Financial classification", exact: true })
+    .getByRole("combobox", { name: "Type", exact: true })
     .selectOption("earned_income");
   await dialog.getByLabel("Enable this rule", { exact: true }).check();
   await save(page);

@@ -79,7 +79,7 @@ export function prepaidDialog(
   app.dialog({
     title: existing ? "Correct prepaid expense" : "Pay in advance",
     description:
-      "Confirm only an actual payment. Cash is debited once. Monthly budget cost is allocated across coverage periods, separately from the normal-price comparison. Leave coverage end blank to derive it from the period count.",
+      "For a service you paid ahead, like 6 months of Wi-Fi. The cost is spread over the months it covers.",
     fields: [
       { key: "name", label: "Expense name" },
       { key: "category", label: "Category" },
@@ -88,6 +88,7 @@ export function prepaidDialog(
         label: "Recurring service (optional)",
         type: "select",
         required: false,
+        help: "If chosen, its category is used.",
         options: app.state.recurring.map((r) => ({
           value: r.id,
           label: r.name,
@@ -154,6 +155,9 @@ export function prepaidDialog(
           : "Confirm prepaid cash payment",
         (s) => {
           if (!v.recurringId) delete v.recurringId;
+          // A linked service decides the category, so the two can't disagree.
+          const service = s.recurring.find((r) => r.id === v.recurringId);
+          if (service) v.category = service.category;
           if (!v.coverageEnd) {
             const end =
               v.frequency === "custom"

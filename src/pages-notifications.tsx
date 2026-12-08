@@ -4,11 +4,13 @@ import { today, uid } from "./domain";
 import { formatMoney } from "./money";
 import { download } from "./storage";
 import { stagedHandoffs, discardHandoff } from "./handoff";
-import { BANK_SOURCE, MPESA_SOURCE, parseMpesaText } from "./mpesa";
+import { parseMpesaText } from "./mpesa";
 import {
   ingestNotifications,
   parseNotificationBatch,
   mappedAccount,
+  approveRemembered,
+  suggestPosting,
   approveNotification,
   amendNotification,
   simulateNotification,
@@ -30,6 +32,7 @@ export function NotificationInbox() {
   const app = useApp();
   const s = app.state;
   const [selected, setSelected] = useState("");
+  const [added, setAdded] = useState("");
   const [status, setStatus] = useState("");
   const [source, setSource] = useState("");
   const [account, setAccount] = useState("");
@@ -66,32 +69,34 @@ export function NotificationInbox() {
   const postingFields: Field[] = [
     {
       key: "classification",
-      label: "Financial classification",
+      label: "Type",
       type: "select",
       options: classifications.map((v) => ({
         value: v,
-        label: v.replaceAll("_", " "),
+        label: classificationLabels[v],
       })),
     },
     {
       key: "accountId",
-      label: "Account (source for owned transfer)",
+      label: "Account",
       type: "select",
       options: accounts,
     },
     { key: "category", label: "Category" },
     {
       key: "destinationId",
-      label: "Owned transfer destination",
+      label: "To account (transfers only)",
       type: "select",
       required: false,
+      advanced: true,
       options: accounts,
     },
     {
       key: "relatedId",
-      label: "Related receivable, liability or bond",
+      label: "Linked debt, money owed to me, or bond",
       type: "select",
       required: false,
+      advanced: true,
       options: [
         ...s.receivables.map((r) => ({
           value: r.id,
@@ -106,9 +111,10 @@ export function NotificationInbox() {
     },
     {
       key: "originalTransactionId",
-      label: "Original transaction for reversal",
+      label: "Original transaction (reversals only)",
       type: "select",
       required: false,
+      advanced: true,
       options: s.transactions
         .filter((t) => !t.reversalOf)
         .slice(-200)
@@ -348,20 +354,7 @@ export function NotificationInbox() {
       },
     });
   }
-  function guessAccount(c: NotificationCandidate) {
-    if (c.source === MPESA_SOURCE)
-      return s.accounts.find((a) => /m-?pesa/i.test(a.name))?.id;
-    if (c.source !== BANK_SOURCE) return undefined;
-    const banks = s.accounts.filter((a) => a.kind === "bank");
-    const hint = c.accountHint;
-    return (
-      (hint &&
-        s.accounts.find((a) => `${a.name} ${a.notes}`.includes(hint))?.id) ||
-      (banks.length === 1 ? banks[0].id : undefined)
-    );
-  }
   function approve(record: InboxRecord) {
-    const c = record.amended ?? record.candidate;
     app.dialog({
       title: "Approve transaction",
       description:
@@ -370,13 +363,9 @@ export function NotificationInbox() {
       values: record.posting
         ? { ...record.posting }
         : {
-            classification:
-              c.direction === "debit" ? "expense" : "other_receipt",
-            category: "Uncategorised",
+            ...suggestPosting(s, record).posting,
             accountId:
-              mappedAccount(s, c)?.accountId ??
-              guessAccount(c) ??
-              accounts[0]?.value,
+              suggestPosting(s, record).posting.accountId ?? accounts[0]?.value,
           },
       submit: async (v) => {
         await app.mutate("Manually approve notification transaction", (state) =>
@@ -388,6 +377,28 @@ export function NotificationInbox() {
         );
       },
     });
+  }
+  function skip(record: InboxRecord) {
+    void app.mutate("Skip notification", (state) => {
+      const item = state.notifications.inbox.find((r) => r.id === record.id);
+      if (!item || item.status !== "pending") return;
+      item.status = "rejected";
+      item.reason = "Skipped";
+    });
+  }
+  const remembered = s.notifications.inbox.filter((r) => {
+    if (r.status !== "pending") return false;
+    const guess = suggestPosting(s, r);
+    return guess.remembered && Boolean(guess.posting.accountId);
+  }).length;
+  async function addRemembered() {
+    let count = 0;
+    await app.mutate("Add remembered notifications", (state) => {
+      count = approveRemembered(state);
+    });
+    setAdded(
+      `Added ${count}.${count < remembered ? ` ${remembered - count} still need a look.` : ""}`,
+    );
   }
   async function importBatch() {
     if (!batch || busy) return;
@@ -658,9 +669,17 @@ export function NotificationInbox() {
           </label>
         </div>
         <p>
-          {visible.length} items. Repeated deliveries are counted on the
-          original item; they do not create more ledger entries.
+          {visible.length} items. Tap Add to check and record one; Skip leaves
+          it out.
         </p>
+        {remembered > 0 && (
+          <div className="actions">
+            <Button onClick={addRemembered}>
+              Add {remembered} from payees you&apos;ve added before
+            </Button>
+          </div>
+        )}
+        {added && <p role="status">{added}</p>}
         <Table
           headers={[
             "Captured / source",
@@ -700,9 +719,19 @@ export function NotificationInbox() {
                     </small>
                   </td>
                   <td>
-                    <Button secondary onClick={() => setSelected(r.id)}>
-                      Review item
-                    </Button>
+                    <div className="actions">
+                      {r.status === "pending" && (
+                        <>
+                          <Button onClick={() => approve(r)}>Add</Button>
+                          <Button secondary onClick={() => skip(r)}>
+                            Skip
+                          </Button>
+                        </>
+                      )}
+                      <Button secondary onClick={() => setSelected(r.id)}>
+                        Details
+                      </Button>
+                    </div>
                   </td>
                 </tr>
               );
@@ -894,3 +923,18 @@ export function NotificationInbox() {
     </>
   );
 }
+
+const classificationLabels: Record<(typeof classifications)[number], string> = {
+  expense: "Expense (money out)",
+  earned_income: "Income (salary, business, rent)",
+  investment_income: "Investment income",
+  bond_coupon: "Bond interest",
+  borrowed_funds: "Money I borrowed",
+  loan_repayment: "Someone paid back what they owe me",
+  liability_repayment: "Paying off my debt",
+  transfer: "Transfer between my accounts",
+  refund: "Refund",
+  other_receipt: "Money received (other)",
+  bond_principal: "Bond principal returned",
+  reversal: "Reversal of an earlier transaction",
+};
