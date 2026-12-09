@@ -467,13 +467,29 @@ export function PaymentCalendar({
   const app = useApp();
   const s = app.state;
   const fmt = (n: number) => formatMoney(n, s.settings.currency);
+  const [span, setSpan] = useState<"3" | "12" | "custom">("3");
+  const [customFrom, setCustomFrom] = useState(today());
+  const [customTo, setCustomTo] = useState(monthsAhead(12));
+  const from = span === "custom" ? customFrom : today();
+  const to = span === "custom" ? customTo : monthsAhead(Number(span));
+  const validRange = Boolean(from && to && from <= to);
   const events = s.events
     .filter(
       (e) =>
         (!sourceId || e.sourceId === sourceId) &&
-        (!kinds || kinds.includes(e.kind)),
+        (!kinds || kinds.includes(e.kind)) &&
+        validRange &&
+        e.due <= to &&
+        // Earlier payments still unpaid stay visible so a late one isn't lost.
+        (e.due >= from ||
+          (e.status !== "cancelled" && eventRemaining(s, e) > 0)),
     )
     .sort((a, b) => a.due.localeCompare(b.due));
+  const stillExpected = sum(
+    events
+      .filter((e) => e.status !== "cancelled")
+      .map((e) => eventRemaining(s, e)),
+  );
   function edit(e: PaymentEvent) {
     app.dialog({
       title: "Edit expected payment",
@@ -517,8 +533,59 @@ export function PaymentCalendar({
         </h3>
         <Badge>Projections, not cash</Badge>
       </div>
+      <div className="toolbar">
+        <label>
+          Show
+          <select
+            aria-label="Payment dates to show"
+            value={span}
+            onChange={(e) => setSpan(e.target.value as typeof span)}
+          >
+            <option value="3">Next 3 months</option>
+            <option value="12">Next 12 months</option>
+            <option value="custom">Custom dates</option>
+          </select>
+        </label>
+        {span === "custom" && (
+          <>
+            <label>
+              From
+              <input
+                type="date"
+                aria-label="Payments from"
+                value={customFrom}
+                onChange={(e) => setCustomFrom(e.target.value)}
+              />
+            </label>
+            <label>
+              To
+              <input
+                type="date"
+                aria-label="Payments to"
+                value={customTo}
+                onChange={(e) => setCustomTo(e.target.value)}
+              />
+            </label>
+          </>
+        )}
+      </div>
+      {!validRange && (
+        <p className="error" role="alert">
+          The start date must be on or before the end date.
+        </p>
+      )}
+      {validRange && events.length > 0 && (
+        <p className="muted small">
+          Still expected up to {shortDate(to)}:{" "}
+          <strong>{fmt(stillExpected)}</strong>
+        </p>
+      )}
       {!events.length ? (
-        <p className="muted">No payment dates yet.</p>
+        <p className="muted">
+          {s.events.length
+            ? "No payment dates in this period."
+            : "No payment dates yet."}
+        </p>
       ) : (
         <Table
           headers={[
@@ -1517,6 +1584,14 @@ function thisMonth() {
   const [y, m] = now.split("-").map(Number);
   const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
   return { from: `${now.slice(0, 7)}-01`, to: `${now.slice(0, 7)}-${last}` };
+}
+/** The date the given number of calendar months from today (day clamped to month end). */
+function monthsAhead(months: number) {
+  const [y, m, d] = today().split("-").map(Number);
+  const last = new Date(Date.UTC(y, m - 1 + months + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(y, m - 1 + months, Math.min(d, last)))
+    .toISOString()
+    .slice(0, 10);
 }
 const shortDate = (date: string) =>
   new Date(`${date}T12:00:00`).toLocaleDateString(undefined, {

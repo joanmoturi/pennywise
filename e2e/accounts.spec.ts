@@ -54,9 +54,7 @@ test("accounts use today's balance, show this month by default and let bonds be 
   await card(page).getByRole("button", { name: /Edit/ }).click();
   dialog = page.getByRole("dialog");
   await dialog.getByLabel("Balance", { exact: true }).fill("1500");
-  await dialog
-    .getByLabel("As of", { exact: true })
-    .selectOption("month");
+  await dialog.getByLabel("As of", { exact: true }).selectOption("month");
   await save(page);
   await expect(card(page).locator(".big-number")).toContainText("1,300");
 
@@ -92,4 +90,49 @@ test("starting next month's budget opens it, and tapping again doesn't fail", as
     page.getByRole("button", { name: /TEST monthly budget/ }),
   ).toHaveCount(3);
   await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
+test("the income payment calendar shows the next 3 months by default, 12 or custom dates on request", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page
+    .getByRole("button", { name: "Set up first account", exact: true })
+    .click();
+  await page
+    .getByRole("dialog")
+    .getByLabel("Name", { exact: true })
+    .fill("TEST bank");
+  await save(page);
+  await nav(page, "Income");
+  await page.getByRole("button", { name: "Add income", exact: true }).click();
+  let dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Name", { exact: true }).fill("TEST rent");
+  await dialog.getByLabel("Expected net amount").fill("100");
+  await dialog.getByLabel("Frequency").selectOption("monthly");
+  await save(page);
+  await page
+    .locator(".card")
+    .filter({ has: page.getByRole("heading", { name: "TEST rent" }) })
+    .getByRole("button", { name: "Add payment dates" })
+    .click();
+  dialog = page.getByRole("dialog");
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const now = new Date();
+  const first = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-01`;
+  await dialog.getByLabel("First payment date").fill(first);
+  await dialog.getByLabel("Schedule frequency").selectOption("monthly");
+  await dialog.getByLabel("Number of dates").fill("12");
+  await save(page);
+  const rows = page.getByRole("row").filter({ hasText: "TEST rent" });
+  // The 1st of this month (unpaid, so still shown) and the next three months.
+  await expect(rows).toHaveCount(4);
+  await page.getByLabel("Payment dates to show").selectOption("12");
+  await expect(rows).toHaveCount(12);
+  await page.getByLabel("Payment dates to show").selectOption("custom");
+  await page.getByLabel("Payments to").fill(first);
+  await expect(page.getByRole("alert")).toContainText("start date");
+  await page.getByLabel("Payments from").fill(first);
+  await expect(rows).toHaveCount(1);
+  await expect(page.getByText("Still expected up to")).toBeVisible();
 });
