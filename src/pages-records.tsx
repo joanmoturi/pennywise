@@ -642,6 +642,68 @@ export function IncomePage() {
   const app = useApp();
   const s = app.state;
   const fmt = (n: number) => formatMoney(n, s.settings.currency);
+  const regular = [
+    "weekly",
+    "fortnightly",
+    "monthly",
+    "quarterly",
+    "semiannual",
+    "annual",
+  ];
+  // Finished: inactive, or a one-off/irregular source whose dates are all received
+  // or cancelled. Hidden from the main cards, never deleted.
+  const isFinished = (i: (typeof s.incomes)[number]) => {
+    if (!i.active) return true;
+    if (regular.includes(i.frequency)) return false;
+    const dates = s.events.filter(
+      (e) => e.kind === "income" && e.sourceId === i.id,
+    );
+    return (
+      dates.some((e) => e.status !== "cancelled") &&
+      dates.every((e) => e.status === "cancelled" || eventRemaining(s, e) === 0)
+    );
+  };
+  const finished = s.incomes.filter(isFinished);
+  const current = s.incomes.filter((i) => !isFinished(i));
+  const incomeCard = (i: (typeof s.incomes)[number]) => (
+    <Card key={i.id}>
+      <Badge>
+        {i.businessId
+          ? "Projected business distribution"
+          : s.accounts.find((a) => a.id === i.accountId)?.businessId
+            ? "Business revenue, not personal income"
+            : "Personal / legacy income source"}
+      </Badge>
+      <div className="card-head">
+        <Badge warning={i.reliability === "uncertain"}>
+          {i.active ? i.reliability : "inactive"}
+        </Badge>
+        <Actions
+          label={i.name}
+          edit={() => editRecord(app, "incomes", i)}
+          remove={() => deleteRecord(app, "incomes", i)}
+        />
+      </div>
+      <h3>{i.name}</h3>
+      <div className="big-number">{fmt(i.amount)}</div>
+      <p>
+        {i.type} / {i.frequency}
+      </p>
+      <small>
+        Actual received:{" "}
+        {fmt(
+          sum(
+            s.transactions
+              .filter((t) => t.relatedId === i.id && t.type === "income")
+              .map((t) => t.amount),
+          ),
+        )}
+      </small>
+      <Button secondary onClick={() => addSchedule(app, "income", i.id)}>
+        Add payment dates
+      </Button>
+    </Card>
+  );
   return (
     <>
       <PageHead
@@ -669,53 +731,18 @@ export function IncomePage() {
           Business revenue & distributions
         </button>
       </div>
-      {s.incomes.length > 0 && (
-        <div className="grid cards">
-          {s.incomes.map((i) => (
-            <Card key={i.id}>
-              <Badge>
-                {i.businessId
-                  ? "Projected business distribution"
-                  : s.accounts.find((a) => a.id === i.accountId)?.businessId
-                    ? "Business revenue, not personal income"
-                    : "Personal / legacy income source"}
-              </Badge>
-              <div className="card-head">
-                <Badge warning={i.reliability === "uncertain"}>
-                  {i.active ? i.reliability : "inactive"}
-                </Badge>
-                <Actions
-                  label={i.name}
-                  edit={() => editRecord(app, "incomes", i)}
-                  remove={() => deleteRecord(app, "incomes", i)}
-                />
-              </div>
-              <h3>{i.name}</h3>
-              <div className="big-number">{fmt(i.amount)}</div>
-              <p>
-                {i.type} / {i.frequency}
-              </p>
-              <small>
-                Actual received:{" "}
-                {fmt(
-                  sum(
-                    s.transactions
-                      .filter(
-                        (t) => t.relatedId === i.id && t.type === "income",
-                      )
-                      .map((t) => t.amount),
-                  ),
-                )}
-              </small>
-              <Button
-                secondary
-                onClick={() => addSchedule(app, "income", i.id)}
-              >
-                Add payment dates
-              </Button>
-            </Card>
-          ))}
-        </div>
+      {current.length > 0 && (
+        <div className="grid cards">{current.map(incomeCard)}</div>
+      )}
+      {finished.length > 0 && (
+        <details>
+          <summary>Finished ({finished.length})</summary>
+          <p className="muted small">
+            Received in full with nothing more expected. Add payment dates or
+            mark one active to bring it back.
+          </p>
+          <div className="grid cards">{finished.map(incomeCard)}</div>
+        </details>
       )}
       {s.bonds.length > 0 && (
         <section aria-labelledby="bond-income-heading">

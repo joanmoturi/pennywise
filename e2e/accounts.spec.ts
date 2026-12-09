@@ -136,3 +136,59 @@ test("the income payment calendar shows the next 3 months by default, 12 or cust
   await expect(rows).toHaveCount(1);
   await expect(page.getByText("Still expected up to")).toBeVisible();
 });
+
+test("a one-off income moves to Finished once received, and recurring income stays", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page
+    .getByRole("button", { name: "Set up first account", exact: true })
+    .click();
+  await page
+    .getByRole("dialog")
+    .getByLabel("Name", { exact: true })
+    .fill("TEST bank");
+  await save(page);
+  await nav(page, "Income");
+  const add = async (name: string, frequency: string) => {
+    await page.getByRole("button", { name: "Add income", exact: true }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("Name", { exact: true }).fill(name);
+    await dialog.getByLabel("Expected net amount").fill("500");
+    await dialog.getByLabel("Frequency").selectOption(frequency);
+    await save(page);
+    await page
+      .locator(".card")
+      .filter({ has: page.getByRole("heading", { name }) })
+      .getByRole("button", { name: "Add payment dates" })
+      .click();
+    await page
+      .getByRole("dialog")
+      .getByLabel("First payment date")
+      .fill(new Date().toISOString().slice(0, 10));
+    await save(page);
+  };
+  await add("TEST gift", "one-off");
+  await add("TEST salary", "monthly");
+  for (const name of ["TEST gift", "TEST salary"]) {
+    await page
+      .getByRole("row")
+      .filter({ hasText: name })
+      .getByRole("button", { name: "Receive", exact: true })
+      .click();
+    await save(page);
+  }
+  const finished = page.locator("details").filter({ hasText: "Finished (1)" });
+  await expect(finished).toBeVisible();
+  await expect(
+    page
+      .locator(".grid.cards")
+      .first()
+      .getByRole("heading", { name: "TEST salary" }),
+  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "TEST gift" })).toBeHidden();
+  await finished.locator("summary").click();
+  await expect(
+    finished.getByRole("heading", { name: "TEST gift" }),
+  ).toBeVisible();
+});
