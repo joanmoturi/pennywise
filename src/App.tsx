@@ -51,6 +51,7 @@ import {
 } from "./pages-expenses";
 import { BackupCentre } from "./pages-backup";
 import { CloudBackupMonitor } from "./cloud-backup-ui";
+import { BudgetSuggestionPrompt } from "./category-suggestions-ui";
 import { BackupReminder } from "./backup-health-ui";
 import { WorkspaceSyncProvider } from "./workspace-sync-ui";
 import { NotificationInbox } from "./pages-notifications";
@@ -440,6 +441,7 @@ export default function App() {
     <Context.Provider value={app}>
       <WorkspaceSyncProvider>
         <CloudBackupMonitor />
+        <BudgetSuggestionPrompt />
         <div className="app-shell">
           <a className="skip-link" href="#main-content">
             Skip to main content

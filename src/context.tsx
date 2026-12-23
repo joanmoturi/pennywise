@@ -16,6 +16,8 @@ export interface Field {
     | "textarea"
     | "select";
   options?: { value: string; label: string }[];
+  /** Typing suggestions for a text field; any other value is still allowed. */
+  suggestions?: string[];
   required?: boolean;
   maxLength?: number;
   help?: string;

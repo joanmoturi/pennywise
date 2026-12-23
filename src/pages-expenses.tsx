@@ -11,6 +11,7 @@ import {
 } from "./domain";
 import { sum, formatMoney } from "./money";
 import { editRecord, deleteRecord } from "./forms";
+import { categorySuggestions } from "./category-suggestions";
 import { summary, scheduleDates } from "./engine";
 import {
   generateOccurrences,
@@ -82,7 +83,11 @@ export function prepaidDialog(
       "For a service you paid ahead, like 6 months of Wi-Fi. The cost is spread over the months it covers.",
     fields: [
       { key: "name", label: "Expense name" },
-      { key: "category", label: "Category" },
+      {
+        key: "category",
+        label: "Category",
+        suggestions: categorySuggestions(app.state),
+      },
       {
         key: "recurringId",
         label: "Recurring service (optional)",

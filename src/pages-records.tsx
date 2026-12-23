@@ -52,6 +52,7 @@ import {
   BudgetActivity,
   allocationDialog,
   allocationFields,
+  withCategorySuggestions,
 } from "./connected-ui";
 import { summary } from "./engine";
 import { editBond, addPublishedCouponDates } from "./bond-lookup-ui";
@@ -1342,7 +1343,7 @@ export function BudgetsPage() {
         : b.allocations[index]);
     app.dialog({
       title: index === undefined ? "Add category" : "Edit category",
-      fields: allocationFields,
+      fields: withCategorySuggestions(allocationFields, app.state),
       values: { ...current },
       submit: async (v) =>
         app.mutate("Save independent budget allocation", (s) => {

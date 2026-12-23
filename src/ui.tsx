@@ -672,8 +672,17 @@ export function FormDialog({
                       defaultValue={display}
                       required={f.required !== false}
                       maxLength={f.type === "text" || !f.type ? 160 : undefined}
+                      list={f.suggestions?.length ? `list-${f.key}` : undefined}
+                      autoComplete={f.suggestions?.length ? "off" : undefined}
                     />
                   )}
+                  {f.suggestions?.length ? (
+                    <datalist id={`list-${f.key}`}>
+                      {f.suggestions.map((o) => (
+                        <option key={o} value={o} />
+                      ))}
+                    </datalist>
+                  ) : null}
                   {f.help && <small id={`help-${f.key}`}>{f.help}</small>}
                   {fieldErrors[f.key] && (
                     <small className="field-error" id={`error-${f.key}`}>

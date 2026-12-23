@@ -118,6 +118,7 @@ test("offline account, budget, recurring and transaction creates and edits survi
   await dialog
     .getByLabel("Description", { exact: true })
     .fill("TEST offline record");
+  await dialog.getByLabel("Category", { exact: true }).fill("Food");
   await save(page);
   await page
     .getByRole("button", { name: "Edit TEST offline record", exact: true })
@@ -159,6 +160,7 @@ test("failed quota write preserves the form, focuses errors and retries without 
   await dialog
     .getByLabel("Description", { exact: true })
     .fill("TEST retained after quota");
+  await dialog.getByLabel("Category", { exact: true }).fill("Food");
   await page.evaluate(() => {
     const original = IDBObjectStore.prototype.put;
     IDBObjectStore.prototype.put = function (value, key) {
@@ -195,6 +197,7 @@ test("rapid repeated Save and Enter attempts create one committed transaction", 
   await dialog
     .getByLabel("Description", { exact: true })
     .fill("TEST repeated submit");
+  await dialog.getByLabel("Category", { exact: true }).fill("Food");
   await dialog.locator("form").evaluate((form: HTMLFormElement) => {
     form.requestSubmit();
     form.requestSubmit();
@@ -235,6 +238,7 @@ test("transaction optional fields stay accessible and transfer destinations are 
   await dialog
     .getByLabel("Description", { exact: true })
     .fill("TEST owned transfer");
+  await dialog.getByLabel("Category", { exact: true }).fill("Food");
   await save(page);
   await nav(page, "Accounts");
   await expect(page.locator(".big-number")).toHaveText([
@@ -254,6 +258,7 @@ test("keyboard dialog cancellation, validation association and mobile layout rem
   await dialog
     .getByLabel("Description", { exact: true })
     .fill("TEST invalid amount");
+  await dialog.getByLabel("Category", { exact: true }).fill("Food");
   await dialog.getByLabel("Amount", { exact: true }).fill("1.001");
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(dialog.getByRole("alert")).toBeFocused();
@@ -292,6 +297,7 @@ test("a genuinely blocked write times out without a false commit and remains ret
   await dialog
     .getByLabel("Description", { exact: true })
     .fill("TEST blocked write");
+  await dialog.getByLabel("Category", { exact: true }).fill("Food");
   await page.evaluate(async () => {
     const request = indexedDB.open("pennywise-connected-v5");
     const db = await new Promise<IDBDatabase>((resolve) => {

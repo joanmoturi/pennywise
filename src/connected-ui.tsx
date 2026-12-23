@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { useApp, type AppContext, type Field } from "./context";
-import { today, uid, type Budget } from "./domain";
+import { today, uid, type Budget, type State } from "./domain";
+import { categorySuggestions } from "./category-suggestions";
 import { formatMoney, sum } from "./money";
 import { budgetActual, budgetFunding, rolloverAmount } from "./engine";
 import { effectiveAllocations, captured } from "./expense-engine";
@@ -51,6 +52,11 @@ export const allocationFields: Field[] = [
     advanced: true,
   },
 ];
+/** Adds typing suggestions to a form's Category field. */
+export function withCategorySuggestions(fields: Field[], s: State): Field[] {
+  const suggestions = categorySuggestions(s);
+  return fields.map((f) => (f.key === "category" ? { ...f, suggestions } : f));
+}
 export function allocationDialog(
   app: AppContext,
   budget: Budget,
@@ -59,7 +65,7 @@ export function allocationDialog(
   const before = budget.allocations.find((a) => a.category === category);
   app.dialog({
     title: before ? "Edit category" : "Add category",
-    fields: allocationFields,
+    fields: withCategorySuggestions(allocationFields, app.state),
     values: before
       ? { ...before }
       : {

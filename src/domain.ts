@@ -485,6 +485,8 @@ export const stateSchema = z
           .array(z.enum(netWorthParts))
           .max(netWorthParts.length)
           .optional(),
+        // Categories not to suggest adding to a budget. Optional for old backups.
+        ignoredCategorySuggestions: z.array(name).max(500).optional(),
       })
       .strict(),
     accounts: z.array(accountSchema).max(500),

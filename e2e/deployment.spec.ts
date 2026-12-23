@@ -307,6 +307,7 @@ async function expense(page: Page, description: string, amount = "122.34") {
   await dialog.getByLabel("Transaction type").selectOption("expense");
   await dialog.getByLabel("Amount", { exact: true }).fill(amount);
   await dialog.getByLabel("Description", { exact: true }).fill(description);
+  await dialog.getByLabel("Category", { exact: true }).fill("Food");
   await save(page);
 }
 async function snapshot(page: Page): Promise<State> {

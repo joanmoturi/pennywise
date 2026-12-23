@@ -20,6 +20,7 @@ import {
 import { generateOccurrences } from "./expense-engine";
 import { accountBalances } from "./engine";
 import { categoryPosition } from "./connected-finance";
+import { categorySuggestions } from "./category-suggestions";
 import { formatMoney } from "./money";
 
 const monthStart = () => `${today().slice(0, 8)}01`;
@@ -45,6 +46,8 @@ const f = (
   type: Field["type"] = "text",
   extra: Partial<Field> = {},
 ): Field => ({ key, label, type, ...extra });
+const categoryField = (s: State) =>
+  f("category", "Category", "text", { suggestions: categorySuggestions(s) });
 export function recordFields(s: State, kind: Collection): Field[] {
   const account = f("accountId", "Account", "select", {
     options: s.accounts.map((a) => ({ value: a.id, label: a.name })),
@@ -186,7 +189,7 @@ export function recordFields(s: State, kind: Collection): Field[] {
   if (kind === "necessities")
     return [
       common[0],
-      f("category", "Category"),
+      categoryField(s),
       f("amount", "Amount due", "money"),
       f("due", "Due date", "date"),
       priority,
@@ -237,7 +240,7 @@ export function recordFields(s: State, kind: Collection): Field[] {
   if (kind === "recurring")
     return [
       common[0],
-      f("category", "Category"),
+      categoryField(s),
       f("kind", "Expense type", "select", {
         options: options(["fixed", "variable"]),
       }),
@@ -261,7 +264,7 @@ export function recordFields(s: State, kind: Collection): Field[] {
   if (kind === "occasional")
     return [
       common[0],
-      f("category", "Category"),
+      categoryField(s),
       f("estimated", "Estimated amount", "money"),
       f("month", "Expected month (YYYY-MM)"),
       f("due", "Expected date (optional)", "date", { required: false }),
@@ -659,7 +662,7 @@ export function transactionFields(s: State): Field[] {
     f("amount", "Amount", "money"),
     f("date", "Transaction date", "date"),
     f("description", "Description"),
-    f("category", "Category"),
+    categoryField(s),
     f("subcategory", "Subcategory", "text", { required: false }),
     f("accountId", "Account", "select", {
       options: s.accounts.map((a) => ({ value: a.id, label: a.name })),
@@ -774,7 +777,7 @@ export function editTransaction(
           amount: 0,
           date: today(),
           description: "",
-          category: "Food",
+          category: "",
           subcategory: "",
           accountId:
             app.state.accounts.find(
