@@ -1,4 +1,4 @@
-import { test, expect, type Page, nav } from "./test";
+import { openRow, test, expect, type Page, nav } from "./test";
 
 async function stored(page: Page) {
   return page.evaluate(async () => {
@@ -104,7 +104,9 @@ test("official review populates only a draft, preserves personal inputs and pers
     }),
   ).toBeVisible();
   const original = await stored(page);
-  await page
+  await (
+    await openRow(page, "Kenya Infrastructure Bond IFB1/2021/018")
+  )
     .getByRole("button", { name: "Refresh / review bond details", exact: true })
     .click();
   await page

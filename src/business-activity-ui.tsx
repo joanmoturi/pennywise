@@ -80,11 +80,6 @@ export function BusinessActivityHistory({ business }: { business: Business }) {
           Inflows ({activity.inflows.length})
         </button>
       </div>
-      <p className="notice">
-        {view === "expenses"
-          ? "Operating expenses paid from this business's accounts, including pasted expenses. Profit distributions remain in Distribution history."
-          : "All recorded money entering this business, labelled by type. Funding, borrowing, refunds and transfers are not revenue or profit. Opening balances, reserve earmarks and transfers within this business are not new inflows."}
-      </p>
       <div className="toolbar" onChange={() => setOffset(0)}>
         <input
           aria-label="Business history search"
@@ -157,12 +152,7 @@ export function BusinessActivityHistory({ business }: { business: Business }) {
         {total}. Newest dates first.
       </p>
       {!filtered.length ? (
-        <p>
-          No matching {view}. Reset the filters to see all saved history. If an
-          entry is missing, check its paying or receiving account in
-          Transactions; only this business's accounts appear here. No records
-          are automatically reassigned.
-        </p>
+        <p>No matching {view}. Only this business's accounts appear here.</p>
       ) : (
         <Table
           headers={[

@@ -43,7 +43,7 @@ test("daily overview keeps empty states, quick entry and keyboard-accessible det
   const before = await stored(page);
   const priorities = page.getByRole("region", { name: "Daily priorities" });
   await expect(priorities).toContainText("Nothing to review");
-  await expect(priorities).toContainText("No bills due in this period");
+  await expect(priorities).toContainText("Nothing due in the next 7 days");
   await page
     .getByRole("button", { name: "Record expense", exact: true })
     .click();

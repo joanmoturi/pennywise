@@ -24,6 +24,16 @@ export const test = base.extend({
   },
 });
 
+/** Taps a list row (account, income source, bond) open to reach its buttons. */
+export async function openRow(page: Page, name: string) {
+  const row = page
+    .locator(".item-row")
+    .filter({ has: page.getByRole("heading", { name, exact: true }) });
+  if ((await row.getAttribute("open")) === null)
+    await row.locator("summary").first().click();
+  return row;
+}
+
 /** Opens a page from the main menu, including pages folded under "More". */
 export async function nav(page: Page, name: string) {
   await expect(page.locator(".app-shell")).toBeVisible();

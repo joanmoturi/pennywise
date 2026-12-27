@@ -71,6 +71,8 @@ export const accountSchema = z
     restricted: nonnegative,
     notes: text,
     businessId: id.optional(),
+    // Card/account numbers or words in its messages. Optional for old backups.
+    keywords: z.array(z.string().min(3).max(40)).max(20).optional(),
   })
   .strict();
 export const transactionSchema = z

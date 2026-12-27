@@ -21,7 +21,7 @@ function accountField(app: AppContext): Field {
         label: account.name,
       })),
     ],
-    help: "Choose the account that actually paid. Business spending needs a business-owned account.",
+    help: "The account that paid.",
   });
 }
 
@@ -29,14 +29,14 @@ export function pasteExpenses(app: AppContext) {
   app.dialog({
     title: "Paste expenses",
     description:
-      "Parsed only on this device. One expense per line; 10k means 10,000. Nothing is saved until you review and confirm. A reported balance never creates a transaction or overwrites an account.",
+      "One expense per line; 10k means 10,000. You'll review before saving.",
     fields: [
       accountField(app),
       field("date", "Expense date", "date"),
       field("text", "Expense note", "textarea", {
         // Preserve an over-limit character so oversized pastes cannot save partially.
         maxLength: 10001,
-        help: "Up to 50 expenses and 10,000 characters. Correct unsupported or ambiguous lines before reviewing.",
+        help: "Up to 50 expenses.",
       }),
     ],
     values: { accountId: "", date: today(), text: "" },
@@ -92,8 +92,7 @@ async function reviewExpenses(
     formatMoney(value, snapshot.settings.currency);
   app.dialog({
     title: "Review pasted expenses",
-    description:
-      "Edit each expense or uncheck it to exclude it. Saving records only the included expenses, together. Balance differences are warnings, never automatic adjustments.",
+    description: "Edit, or untick anything you don't want to save.",
     context: (values) => {
       try {
         const total = sum(reviewed(values).map((row) => row.amount));

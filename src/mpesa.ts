@@ -162,6 +162,11 @@ const bankStart =
 const bankMoney = String.raw`(?:KES|KSHS?)?\.?\s?([\d,]+(?:\.\d{1,2})?)`;
 const accountEnding =
   /(?:a\/c|acc(?:ount|\.)?)\s*(?:no\.?\s+)?(?:ending\s+(?:with\s+|in\s+)?)?[*xX]*(\d{3,4})\b/i;
+// "card ending 3352", "card no. 4123****3352"; not an amount such as "card 1200.00".
+const cardEnding =
+  /\bcard\s*(?:no\.?|number)?\s*(?:ending\s+(?:with\s+|in\s+)?)?[:-]?\s*(?:[\d ]*[*xX][\d*xX -]*)?(\d{4})(?![.,]?\d)\b/i;
+const accountNumber = (text: string) =>
+  (text.match(accountEnding) ?? text.match(cardEnding))?.[1];
 const bankRef =
   /\bref(?:erence)?(?:\s*(?:no\.?|number))?\s*[:.]?\s*([A-Z0-9]{8,12})\b/i;
 const anyDate =
@@ -236,7 +241,7 @@ export async function parseBankCandidate(
     const date = bankDate(body);
     const reference = body.match(bankRef)?.[1].toUpperCase();
     const fingerprint = await sha256(body);
-    const hint = body.match(accountEnding)?.[1];
+    const hint = accountNumber(body);
     return {
       id: `bank-${reference ?? fingerprint.slice(0, 24)}`,
       source: BANK_SOURCE,
@@ -332,9 +337,7 @@ export async function parseReviewCandidate(
     kind: "unknown",
     // Shown in the inbox so the original wording can be checked.
     counterparty: body.slice(0, 200),
-    ...(body.match(accountEnding) && {
-      accountHint: body.match(accountEnding)![1],
-    }),
+    ...(accountNumber(body) && { accountHint: accountNumber(body) }),
     confidence: 30,
     missing: date ? ["type"] : ["type", "date (used the time it was added)"],
     validation: "incomplete",

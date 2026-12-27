@@ -36,6 +36,7 @@ import {
 import {
   PageHead,
   Card,
+  ItemRow,
   Metric,
   Empty,
   AddButton,
@@ -84,11 +85,11 @@ export function AccountsPage() {
       ),
     [s],
   );
+  const customDates = from !== month.from || to !== month.to;
   return (
     <>
       <PageHead
-        title="Your accounts"
-        subtitle="Your accounts and balances."
+        title="Accounts"
         action={
           <AddButton onClick={() => editRecord(app, "accounts")}>
             Add account
@@ -96,67 +97,21 @@ export function AccountsPage() {
         }
       />
       <div className="metrics">
-        <Metric label="Personal cash" value={fmt(position.liquid)} />
+        <Metric label="Cash" value={fmt(position.liquid)} />
+        <Metric label="I owe" value={fmt(position.liabilities)} />
+        <Metric label="Owed to me" value={fmt(position.receivables)} />
         <Metric
-          label="Personal liabilities"
-          value={fmt(position.liabilities)}
-        />
-        <Metric
-          label="Owed to me (not cash)"
-          value={fmt(position.receivables)}
-        />
-        <Metric
-          label="Personal net position"
+          label="Net position"
           value={fmt(position.netWorth)}
           hint={
             s.settings.netWorthExcludes?.length
               ? `Not counted: ${s.settings.netWorthExcludes.map((p) => netWorthLabels[p].toLowerCase()).join(", ")}`
-              : `Business cash shown separately: ${fmt(position.businessCash)}`
+              : position.businessCash
+                ? `Business cash: ${fmt(position.businessCash)}`
+                : undefined
           }
         />
       </div>
-      <div className="actions">
-        <button
-          type="button"
-          className="text-button"
-          onClick={() => chooseNetWorthParts(app)}
-        >
-          Choose what counts in net position
-        </button>
-      </div>
-      {s.accounts.length > 0 && (
-        <div className="toolbar">
-          <label>
-            From
-            <input
-              aria-label="Balances from"
-              type="date"
-              value={from}
-              onChange={(e) => setFrom(e.target.value)}
-            />
-          </label>
-          <label>
-            To
-            <input
-              aria-label="Balances to"
-              type="date"
-              value={to}
-              onChange={(e) => setTo(e.target.value)}
-            />
-          </label>
-          {(from !== month.from || to !== month.to) && (
-            <Button
-              secondary
-              onClick={() => {
-                setFrom(month.from);
-                setTo(month.to);
-              }}
-            >
-              This month
-            </Button>
-          )}
-        </div>
-      )}
       {!validRange && s.accounts.length > 0 && (
         <p className="error">Choose a start date on or before the end date.</p>
       )}
@@ -165,60 +120,125 @@ export function AccountsPage() {
           Add your bank, cash and mobile-money accounts.
         </Empty>
       ) : (
-        <div className="grid cards">
-          {s.accounts.map((a) => (
-            <Card key={a.id}>
-              <div className="card-head">
-                <Badge>{a.kind}</Badge>
+        <div className="cards item-list">
+          {s.accounts.map((a) => {
+            const balance = balances.get(a.id)!;
+            const start = startBalances.get(a.id)!;
+            const check = mpesaChecks.get(a.id);
+            const business = s.businesses.find((b) => b.id === a.businessId);
+            return (
+              <ItemRow
+                key={a.id}
+                title={a.name}
+                amount={fmt(balance)}
+                note={
+                  <>
+                    {a.kind}
+                    {business && ` · ${business.name}`}
+                    {check && <Badge warning>Check balance</Badge>}
+                  </>
+                }
+              >
+                {check && (
+                  <div className="notice">
+                    <p>
+                      M-Pesa says {fmt(check.mpesa)} ({shortDate(check.date)}).
+                      Pennywise shows {fmt(check.pennywise)}.
+                    </p>
+                    <Button
+                      secondary
+                      onClick={() =>
+                        void app.mutate("Match M-Pesa balance", (state) => {
+                          const check = mpesaBalanceCheck(state).find(
+                            (c) => c.accountId === a.id,
+                          );
+                          if (!check?.difference) return;
+                          state.accounts.find((x) => x.id === a.id)!.opening +=
+                            check.difference;
+                        })
+                      }
+                    >
+                      Use M-Pesa&apos;s balance
+                    </Button>
+                  </div>
+                )}
+                <dl>
+                  <dt>{shortDate(from || month.from)}</dt>
+                  <dd>{fmt(start)}</dd>
+                  <dt>{shortDate(to || month.to)}</dt>
+                  <dd>
+                    {fmt(balance)} ({change(balance - start, fmt)})
+                  </dd>
+                  {a.keywords && (
+                    <>
+                      <dt>Card or account numbers</dt>
+                      <dd>{a.keywords.join(", ")}</dd>
+                    </>
+                  )}
+                  {a.restricted > 0 && (
+                    <>
+                      <dt>Restricted</dt>
+                      <dd>{fmt(a.restricted)}</dd>
+                    </>
+                  )}
+                </dl>
+                {a.notes && <p>{a.notes}</p>}
                 <Actions
                   label={a.name}
                   edit={() => editRecord(app, "accounts", a)}
                   remove={() => deleteRecord(app, "accounts", a)}
                 />
-              </div>
-              <h3>{a.name}</h3>
-              <Badge>
-                {a.businessId
-                  ? `Business: ${s.businesses.find((b) => b.id === a.businessId)?.name}`
-                  : "Personal / legacy account"}
-              </Badge>
-              <div className="big-number">{fmt(balances.get(a.id)!)}</div>
-              <p className="muted small">
-                Balance on {shortDate(to)} · started{" "}
-                {fmt(startBalances.get(a.id)!)} on {shortDate(from)} (
-                {change(balances.get(a.id)! - startBalances.get(a.id)!, fmt)})
-              </p>
-              {mpesaChecks.get(a.id) && (
-                <div className="notice">
-                  <p>
-                    M-Pesa says {fmt(mpesaChecks.get(a.id)!.mpesa)} after your
-                    last message ({shortDate(mpesaChecks.get(a.id)!.date)}).
-                    Pennywise shows {fmt(mpesaChecks.get(a.id)!.pennywise)}.
-                  </p>
-                  <Button
-                    secondary
-                    onClick={() =>
-                      void app.mutate("Match M-Pesa balance", (state) => {
-                        const check = mpesaBalanceCheck(state).find(
-                          (c) => c.accountId === a.id,
-                        );
-                        if (!check?.difference) return;
-                        state.accounts.find((x) => x.id === a.id)!.opening +=
-                          check.difference;
-                      })
-                    }
-                  >
-                    Use M-Pesa&apos;s balance
-                  </Button>
-                </div>
-              )}
-              <p>Restricted: {fmt(a.restricted)}</p>
-              <small>{a.notes}</small>
-            </Card>
-          ))}
+              </ItemRow>
+            );
+          })}
         </div>
       )}
-      <p className="notice">Don't count a bond here and in Bonds.</p>
+      {s.accounts.length > 0 && (
+        <details className="page-options" open={customDates || undefined}>
+          <summary>
+            Balance dates: {shortDate(from || month.from)} –{" "}
+            {shortDate(to || month.to)}
+          </summary>
+          <div className="toolbar">
+            <label>
+              From
+              <input
+                aria-label="Balances from"
+                type="date"
+                value={from}
+                onChange={(e) => setFrom(e.target.value)}
+              />
+            </label>
+            <label>
+              To
+              <input
+                aria-label="Balances to"
+                type="date"
+                value={to}
+                onChange={(e) => setTo(e.target.value)}
+              />
+            </label>
+            {customDates && (
+              <Button
+                secondary
+                onClick={() => {
+                  setFrom(month.from);
+                  setTo(month.to);
+                }}
+              >
+                This month
+              </Button>
+            )}
+          </div>
+        </details>
+      )}
+      <button
+        type="button"
+        className="text-button"
+        onClick={() => chooseNetWorthParts(app)}
+      >
+        Choose what counts in net position
+      </button>
     </>
   );
 }
@@ -232,6 +252,8 @@ export function TransactionsPage() {
   const [ascending, setAscending] = useState(false);
   const [account, setAccount] = useState("");
   const [offset, setOffset] = useState(0);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const activeFilters = [type, account, start, end].filter(Boolean).length;
   const pageSize = 50;
   const fmt = (n: number) => formatMoney(n, s.settings.currency);
   const txs = useMemo(
@@ -283,7 +305,6 @@ export function TransactionsPage() {
     <>
       <PageHead
         title="Transactions"
-
         action={
           <div className="actions">
             <Button secondary onClick={() => pasteExpenses(app)}>
@@ -295,13 +316,24 @@ export function TransactionsPage() {
           </div>
         }
       />
-      <div className="toolbar" onChange={() => setOffset(0)}>
+      <div
+        className={`toolbar filters ${filtersOpen ? "open" : ""}`}
+        onChange={() => setOffset(0)}
+      >
         <input
           aria-label="Search transactions"
-          placeholder="Search description, category or notes"
+          placeholder="Search"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
+        <button
+          type="button"
+          className="button secondary filter-toggle"
+          aria-expanded={filtersOpen}
+          onClick={() => setFiltersOpen(!filtersOpen)}
+        >
+          Filters{activeFilters > 0 && ` (${activeFilters})`}
+        </button>
         <select
           aria-label="Filter transaction type"
           value={type}
@@ -354,8 +386,7 @@ export function TransactionsPage() {
       </div>
       <Card>
         <div className="card-head">
-          <h3>{txs.length} ledger entries</h3>
-          <span>Actual records only</span>
+          <h3>{txs.length} entries</h3>
         </div>
         {!txs.length ? (
           <Empty title="A clean slate">
@@ -363,6 +394,7 @@ export function TransactionsPage() {
           </Empty>
         ) : (
           <Table
+            className="compact transactions-table"
             headers={[
               "Date",
               "Description",
@@ -532,44 +564,38 @@ export function PaymentCalendar({
           <CalendarDays size={18} />
           Payment calendar
         </h3>
-        <Badge>Projections, not cash</Badge>
+        <select
+          aria-label="Payment dates to show"
+          value={span}
+          onChange={(e) => setSpan(e.target.value as typeof span)}
+        >
+          <option value="3">Next 3 months</option>
+          <option value="12">Next 12 months</option>
+          <option value="custom">Custom dates</option>
+        </select>
       </div>
-      <div className="toolbar">
-        <label>
-          Show
-          <select
-            aria-label="Payment dates to show"
-            value={span}
-            onChange={(e) => setSpan(e.target.value as typeof span)}
-          >
-            <option value="3">Next 3 months</option>
-            <option value="12">Next 12 months</option>
-            <option value="custom">Custom dates</option>
-          </select>
-        </label>
-        {span === "custom" && (
-          <>
-            <label>
-              From
-              <input
-                type="date"
-                aria-label="Payments from"
-                value={customFrom}
-                onChange={(e) => setCustomFrom(e.target.value)}
-              />
-            </label>
-            <label>
-              To
-              <input
-                type="date"
-                aria-label="Payments to"
-                value={customTo}
-                onChange={(e) => setCustomTo(e.target.value)}
-              />
-            </label>
-          </>
-        )}
-      </div>
+      {span === "custom" && (
+        <div className="toolbar">
+          <label>
+            From
+            <input
+              type="date"
+              aria-label="Payments from"
+              value={customFrom}
+              onChange={(e) => setCustomFrom(e.target.value)}
+            />
+          </label>
+          <label>
+            To
+            <input
+              type="date"
+              aria-label="Payments to"
+              value={customTo}
+              onChange={(e) => setCustomTo(e.target.value)}
+            />
+          </label>
+        </div>
+      )}
       {!validRange && (
         <p className="error" role="alert">
           The start date must be on or before the end date.
@@ -589,6 +615,7 @@ export function PaymentCalendar({
         </p>
       ) : (
         <Table
+          className="compact calendar-table"
           headers={[
             "Expected date",
             "Source",
@@ -606,16 +633,24 @@ export function PaymentCalendar({
                     (r) => r.id === e.sourceId,
                   )?.name
                 }
-                <small>
-                  {e.kind === "bond" && "Bond coupon / "}
-                  {e.reliability}
-                </small>
+                {(e.kind === "bond" || e.reliability === "uncertain") && (
+                  <small>
+                    {[
+                      e.kind === "bond" && "Bond",
+                      e.reliability === "uncertain" && "uncertain",
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </small>
+                )}
               </td>
               <td>
                 {fmt(e.amount)}
-                <small>Remaining: {fmt(eventRemaining(s, e))}</small>
+                {eventRemaining(s, e) !== e.amount && (
+                  <small>Remaining: {fmt(eventRemaining(s, e))}</small>
+                )}
               </td>
-              <td>
+              <td className={eventStatus(s, e) === "expected" ? "quiet" : ""}>
                 <Badge warning={eventStatus(s, e) === "delayed"}>
                   {eventStatus(s, e)}
                 </Badge>
@@ -666,90 +701,82 @@ export function IncomePage() {
   };
   const finished = s.incomes.filter(isFinished);
   const current = s.incomes.filter((i) => !isFinished(i));
-  const incomeCard = (i: (typeof s.incomes)[number]) => (
-    <Card key={i.id}>
-      <Badge>
-        {i.businessId
-          ? "Projected business distribution"
-          : s.accounts.find((a) => a.id === i.accountId)?.businessId
-            ? "Business revenue, not personal income"
-            : "Personal / legacy income source"}
-      </Badge>
-      <div className="card-head">
-        <Badge warning={i.reliability === "uncertain"}>
-          {i.active ? i.reliability : "inactive"}
-        </Badge>
-        <Actions
-          label={i.name}
-          edit={() => editRecord(app, "incomes", i)}
-          remove={() => deleteRecord(app, "incomes", i)}
-        />
-      </div>
-      <h3>{i.name}</h3>
-      <div className="big-number">{fmt(i.amount)}</div>
-      <p>
-        {i.type} / {i.frequency}
-      </p>
-      <small>
-        Actual received:{" "}
-        {fmt(
-          sum(
-            s.transactions
-              .filter((t) => t.relatedId === i.id && t.type === "income")
-              .map((t) => t.amount),
-          ),
-        )}
-      </small>
-      <Button secondary onClick={() => addSchedule(app, "income", i.id)}>
-        Add payment dates
-      </Button>
-    </Card>
-  );
+  const incomeRow = (i: (typeof s.incomes)[number]) => {
+    const business = s.businesses.find(
+      (b) =>
+        b.id ===
+        (i.businessId ??
+          s.accounts.find((a) => a.id === i.accountId)?.businessId),
+    );
+    return (
+      <ItemRow
+        key={i.id}
+        title={i.name}
+        amount={fmt(i.amount)}
+        note={
+          <>
+            {i.frequency}
+            {!i.active && " · inactive"}
+            {i.active && i.reliability === "uncertain" && " · uncertain"}
+            {business && ` · ${business.name}`}
+          </>
+        }
+      >
+        <dl>
+          <dt>Type</dt>
+          <dd>{i.type}</dd>
+          <dt>Received so far</dt>
+          <dd>
+            {fmt(
+              sum(
+                s.transactions
+                  .filter((t) => t.relatedId === i.id && t.type === "income")
+                  .map((t) => t.amount),
+              ),
+            )}
+          </dd>
+        </dl>
+        <div className="actions">
+          <Button secondary onClick={() => addSchedule(app, "income", i.id)}>
+            Add payment dates
+          </Button>
+          <Actions
+            label={i.name}
+            edit={() => editRecord(app, "incomes", i)}
+            remove={() => deleteRecord(app, "incomes", i)}
+          />
+        </div>
+      </ItemRow>
+    );
+  };
   return (
     <>
       <PageHead
-        title="Income streams"
-        subtitle="Money you expect to receive."
+        title="Income"
+        subtitle={`This month: ${fmt(summary(s).income)}`}
         action={
           <AddButton onClick={() => editRecord(app, "incomes")}>
             Add income
           </AddButton>
         }
       />
-      {!s.incomes.length && !s.bonds.length && (
+      {!s.incomes.length && !s.bonds.length ? (
         <Empty title="Build your income picture">
           Add your salary, rent, business or other income.
         </Empty>
+      ) : (
+        <PaymentCalendar kinds={["income", "bond"]} />
       )}
-      <div className="notice">
-        Personal income received this month:{" "}
-        <strong>{fmt(summary(s).income)}</strong>. Expected payments are not
-        cash.
-        <button
-          className="text-button"
-          onClick={() => app.navigate("businesses")}
-        >
-          Business revenue & distributions
-        </button>
-      </div>
       {current.length > 0 && (
-        <div className="grid cards">{current.map(incomeCard)}</div>
-      )}
-      {finished.length > 0 && (
-        <details>
-          <summary>Finished ({finished.length})</summary>
-          <p className="muted small">
-            Received in full with nothing more expected. Add payment dates or
-            mark one active to bring it back.
-          </p>
-          <div className="grid cards">{finished.map(incomeCard)}</div>
-        </details>
+        <section aria-labelledby="income-sources-heading">
+          <h2 id="income-sources-heading">Sources</h2>
+          <div className="cards item-list">{current.map(incomeRow)}</div>
+        </section>
       )}
       {s.bonds.length > 0 && (
         <section aria-labelledby="bond-income-heading">
           <h2 id="bond-income-heading">Bond coupon income</h2>
-          <p>Only coupon payments you've received count as income.</p>
-          <div className="grid cards">
+          <div className="cards item-list">
             {s.bonds.map((b) => {
               const receipts = s.transactions
                 .filter((t) => t.relatedId === b.id && t.type === "income")
@@ -764,26 +791,17 @@ export function IncomePage() {
                 .sort((a, b) => a.due.localeCompare(b.due))
                 .find((e) => eventRemaining(s, e) > 0);
               return (
-                <Card key={b.id}>
-                  <div className="card-head">
-                    <Badge>Linked bond</Badge>
-                    <button
-                      className="text-button"
-                      onClick={() => app.navigate("bonds")}
-                    >
-                      Manage bond
-                    </button>
-                  </div>
-                  <h3>{b.name}</h3>
-                  <p>
-                    {b.identifier} / {b.issuer}
-                  </p>
-                  <div className="big-number">{fmt(coupon(b).net)}</div>
-                  <small>
-                    Estimated net coupon per payment ({b.paymentsPerYear} per
-                    year). Your configured dates determine expected payouts.
-                  </small>
+                <ItemRow
+                  key={b.id}
+                  title={b.name}
+                  amount={fmt(coupon(b).net)}
+                  note={next ? `Next ${next.due}` : "No dates yet"}
+                >
                   <dl>
+                    <dt>Bond</dt>
+                    <dd>{b.identifier}</dd>
+                    <dt>Payments per year</dt>
+                    <dd>{b.paymentsPerYear}</dd>
                     <dt>Actual received</dt>
                     <dd>{fmt(sum(receipts.map((t) => t.amount)))}</dd>
                     <dt>Next unpaid coupon</dt>
@@ -802,47 +820,63 @@ export function IncomePage() {
                       {s.accounts.find((a) => a.id === b.accountId)?.name}
                     </dd>
                   </dl>
-                  <Button
-                    secondary
-                    onClick={() => addSchedule(app, "bond", b.id)}
-                  >
-                    Add payment dates
-                  </Button>
+                  <div className="actions">
+                    <Button
+                      secondary
+                      onClick={() => addSchedule(app, "bond", b.id)}
+                    >
+                      Add payment dates
+                    </Button>
+                    <button
+                      className="text-button"
+                      onClick={() => app.navigate("bonds")}
+                    >
+                      Manage bond
+                    </button>
+                  </div>
                   <details>
                     <summary>
                       Recent coupon receipts ({receipts.length})
                     </summary>
                     {receipts.length ? (
-                      <>
-                        <p>
-                          Showing the latest {Math.min(5, receipts.length)}.
-                        </p>
-                        <Table headers={["Date received", "Amount", "Account"]}>
-                          {receipts.slice(0, 5).map((t) => (
-                            <tr key={t.id}>
-                              <td>{t.date}</td>
-                              <td>{fmt(t.amount)}</td>
-                              <td>
-                                {
-                                  s.accounts.find((a) => a.id === t.accountId)
-                                    ?.name
-                                }
-                              </td>
-                            </tr>
-                          ))}
-                        </Table>
-                      </>
+                      <Table headers={["Date received", "Amount", "Account"]}>
+                        {receipts.slice(0, 5).map((t) => (
+                          <tr key={t.id}>
+                            <td>{t.date}</td>
+                            <td>{fmt(t.amount)}</td>
+                            <td>
+                              {
+                                s.accounts.find((a) => a.id === t.accountId)
+                                  ?.name
+                              }
+                            </td>
+                          </tr>
+                        ))}
+                      </Table>
                     ) : (
-                      <p>No coupon receipts recorded yet.</p>
+                      <p>None yet.</p>
                     )}
                   </details>
-                </Card>
+                </ItemRow>
               );
             })}
           </div>
         </section>
       )}
-      <PaymentCalendar kinds={["income", "bond"]} />
+      {finished.length > 0 && (
+        <details>
+          <summary>Finished ({finished.length})</summary>
+          <div className="cards item-list">{finished.map(incomeRow)}</div>
+        </details>
+      )}
+      {s.businesses.length > 0 && (
+        <button
+          className="text-button"
+          onClick={() => app.navigate("businesses")}
+        >
+          Business revenue & distributions
+        </button>
+      )}
     </>
   );
 }
@@ -853,8 +887,7 @@ export function BondsPage() {
   return (
     <>
       <PageHead
-        title="Infrastructure bonds"
-        subtitle="Your bonds and coupon payments."
+        title="Bonds"
         action={<AddButton onClick={() => editBond(app)}>Add bond</AddButton>}
       />
       {!s.bonds.length ? (
@@ -862,71 +895,75 @@ export function BondsPage() {
           Enter your bond details, or look them up.
         </Empty>
       ) : (
-        <div className="grid cards">
+        <div className="cards item-list">
           {s.bonds.map((b) => (
-            <Card key={b.id}>
-              <div className="card-head">
-                <Badge>{b.identifier}</Badge>
+            <ItemRow
+              key={b.id}
+              title={b.name}
+              amount={fmt(b.principal)}
+              note={`${b.identifier} · matures ${b.maturity}`}
+            >
+              <dl>
+                <dt>Issuer</dt>
+                <dd>{b.issuer}</dd>
+                <dt>Payments per year</dt>
+                <dd>{b.paymentsPerYear}</dd>
+                <dt>Coupon before tax</dt>
+                <dd>{fmt(coupon(b).gross)}</dd>
+                <dt>Tax</dt>
+                <dd>{fmt(coupon(b).tax)}</dd>
+                <dt>Coupon you get</dt>
+                <dd>{fmt(coupon(b).net)}</dd>
+                {b.reference && (
+                  <>
+                    <dt>Official reference</dt>
+                    <dd>
+                      {b.reference.isin}, checked {b.reference.verifiedAt}
+                    </dd>
+                  </>
+                )}
+              </dl>
+              <div className="actions">
+                <Button
+                  secondary
+                  onClick={() => addSchedule(app, "bond", b.id)}
+                >
+                  Configure payment dates
+                </Button>
+                {b.reference && (
+                  <Button secondary onClick={() => editBond(app, b)}>
+                    Refresh / review bond details
+                  </Button>
+                )}
+                {b.reference && b.reference.couponDates.length > 0 && (
+                  <Button
+                    secondary
+                    onClick={() => addPublishedCouponDates(app, b)}
+                  >
+                    Review published expected dates
+                  </Button>
+                )}
+                <button
+                  className="text-button"
+                  onClick={() =>
+                    editTransaction(app, undefined, {
+                      type: "bond_maturity",
+                      relatedId: b.id,
+                      accountId: b.accountId,
+                      category: "Principal recovery",
+                      description: `Maturity: ${b.name}`,
+                    })
+                  }
+                >
+                  Record principal recovery
+                </button>
                 <Actions
                   label={b.name}
                   edit={() => editBond(app, b)}
                   remove={() => deleteRecord(app, "bonds", b)}
                 />
               </div>
-              <h3>{b.name}</h3>
-              <p>{b.issuer}</p>
-              <div className="big-number">{fmt(coupon(b).net)}</div>
-              <small>
-                Expected net coupon / payment ({b.paymentsPerYear} per year)
-              </small>
-              <dl>
-                <dt>Principal</dt>
-                <dd>{fmt(b.principal)}</dd>
-                <dt>Gross coupon</dt>
-                <dd>{fmt(coupon(b).gross)}</dd>
-                <dt>Tax assumption</dt>
-                <dd>{fmt(coupon(b).tax)}</dd>
-                <dt>Maturity</dt>
-                <dd>{b.maturity}</dd>
-              </dl>
-              <Button secondary onClick={() => addSchedule(app, "bond", b.id)}>
-                Configure payment dates
-              </Button>
-              {b.reference && (
-                <>
-                  <p>
-                    Official reference: {b.reference.isin}; reviewed{" "}
-                    {b.reference.verifiedAt}. Rates and published dates are not
-                    actual receipts.
-                  </p>
-                  <Button secondary onClick={() => editBond(app, b)}>
-                    Refresh / review bond details
-                  </Button>
-                  {b.reference.couponDates.length > 0 && (
-                    <Button
-                      secondary
-                      onClick={() => addPublishedCouponDates(app, b)}
-                    >
-                      Review published expected dates
-                    </Button>
-                  )}
-                </>
-              )}
-              <button
-                className="text-button"
-                onClick={() =>
-                  editTransaction(app, undefined, {
-                    type: "bond_maturity",
-                    relatedId: b.id,
-                    accountId: b.accountId,
-                    category: "Principal recovery",
-                    description: `Maturity: ${b.name}`,
-                  })
-                }
-              >
-                Record principal recovery
-              </button>
-            </Card>
+            </ItemRow>
           ))}
         </div>
       )}
@@ -953,14 +990,7 @@ export function ObligationsPage({
   return (
     <>
       <PageHead
-        title={
-          receivables ? "Money owed to you" : "Obligations & business funds"
-        }
-        subtitle={
-          receivables
-            ? "Receivables are assets, not spendable cash. Principal repayments are recoveries, not earned income."
-            : "Repayable business funds are liabilities. Protect them before discretionary spending."
-        }
+        title={receivables ? "Owed to me" : "I owe"}
         action={
           <AddButton onClick={() => editRecord(app, kind)}>
             {receivables ? "Add receivable" : "Add liability"}
@@ -1096,8 +1126,7 @@ export function ObligationsPage({
                     })
                   }
                 >
-                  Record new {receivables ? "disbursement" : "draw"} (not
-                  opening funds)
+                  Record new {receivables ? "disbursement" : "draw"}
                 </button>
                 {receivables && (
                   <>
@@ -1252,8 +1281,7 @@ export function ReservesPage() {
   return (
     <>
       <PageHead
-        title="Reserves & sinking funds"
-        subtitle="Money set aside for later."
+        title="Reserves"
         action={
           <AddButton onClick={() => editRecord(app, "reserves")}>
             Add reserve
@@ -1374,13 +1402,14 @@ export function BudgetsPage() {
               className={`profile ${profile.id === selected ? "selected" : ""}`}
               onClick={() => setSelected(profile.id)}
             >
-              <span>
-                {profile.id === s.settings.activeBudgetId
-                  ? "In use"
-                  : profile.archived
-                    ? "Archived"
-                    : " "}
-              </span>
+              {(profile.id === s.settings.activeBudgetId ||
+                profile.archived) && (
+                <span>
+                  {profile.id === s.settings.activeBudgetId
+                    ? "In use"
+                    : "Archived"}
+                </span>
+              )}
               <strong>{profile.name}</strong>
               <small>
                 {shortDate(profile.start)} – {shortDate(profile.end)} ·{" "}
@@ -1478,57 +1507,61 @@ export function BudgetsPage() {
             </button>
           </div>
         </div>
-        <Button
-          secondary
-          onClick={() => {
-            const start = addDays(b.end, 1);
-            // The next period may already exist: show it instead of a second copy.
-            const existing = s.budgets.find(
-              (o) =>
-                o.profileId === b.profileId &&
-                o.start <= start &&
-                start <= o.end,
-            );
-            if (existing) {
-              setSelected(existing.id);
-              return;
-            }
-            const id = uid();
-            void app
-              .mutate(
-                "Create next budget period with retained history",
-                (s) => {
-                  const next = structuredClone(b);
-                  next.id = id;
-                  next.start = start;
-                  next.end =
-                    b.frequency === "monthly"
-                      ? new Date(
-                          Date.UTC(
-                            Number(next.start.slice(0, 4)),
-                            Number(next.start.slice(5, 7)),
-                            0,
-                          ),
-                        )
-                          .toISOString()
-                          .slice(0, 10)
-                      : addDays(
-                          next.start,
-                          Math.round(
-                            (Date.parse(b.end) - Date.parse(b.start)) /
-                              86400000,
-                          ),
-                        );
-                  next.archived = false;
-                  s.budgets.push(next);
-                },
-              )
-              .then(() => setSelected(id));
-          }}
-        >
-          {b.frequency === "monthly" ? "Start next month" : "Start next period"}
-        </Button>
-        <AddButton onClick={() => allocation(b)}>Add category</AddButton>
+        <div className="actions budget-buttons">
+          <Button
+            secondary
+            onClick={() => {
+              const start = addDays(b.end, 1);
+              // The next period may already exist: show it instead of a second copy.
+              const existing = s.budgets.find(
+                (o) =>
+                  o.profileId === b.profileId &&
+                  o.start <= start &&
+                  start <= o.end,
+              );
+              if (existing) {
+                setSelected(existing.id);
+                return;
+              }
+              const id = uid();
+              void app
+                .mutate(
+                  "Create next budget period with retained history",
+                  (s) => {
+                    const next = structuredClone(b);
+                    next.id = id;
+                    next.start = start;
+                    next.end =
+                      b.frequency === "monthly"
+                        ? new Date(
+                            Date.UTC(
+                              Number(next.start.slice(0, 4)),
+                              Number(next.start.slice(5, 7)),
+                              0,
+                            ),
+                          )
+                            .toISOString()
+                            .slice(0, 10)
+                        : addDays(
+                            next.start,
+                            Math.round(
+                              (Date.parse(b.end) - Date.parse(b.start)) /
+                                86400000,
+                            ),
+                          );
+                    next.archived = false;
+                    s.budgets.push(next);
+                  },
+                )
+                .then(() => setSelected(id));
+            }}
+          >
+            {b.frequency === "monthly"
+              ? "Start next month"
+              : "Start next period"}
+          </Button>
+          <AddButton onClick={() => allocation(b)}>Add category</AddButton>
+        </div>
         <BudgetActivity
           budget={b}
           edit={(category) => {

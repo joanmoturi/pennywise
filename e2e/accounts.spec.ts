@@ -1,4 +1,4 @@
-import { expect, nav, test, type Page } from "./test";
+import { openRow, expect, nav, test, type Page } from "./test";
 
 async function save(page: Page) {
   const dialog = page.getByRole("dialog");
@@ -38,6 +38,7 @@ test("accounts use today's balance, show this month by default and let bonds be 
   await expect(card(page).locator(".big-number")).toContainText("800");
   const now = new Date();
   const pad = (n: number) => String(n).padStart(2, "0");
+  await openRow(page, "TEST Wallet");
   await expect(page.getByLabel("Balances from")).toHaveValue(
     `${now.getFullYear()}-${pad(now.getMonth() + 1)}-01`,
   );
@@ -111,9 +112,9 @@ test("the income payment calendar shows the next 3 months by default, 12 or cust
   await dialog.getByLabel("Expected net amount").fill("100");
   await dialog.getByLabel("Frequency").selectOption("monthly");
   await save(page);
-  await page
-    .locator(".card")
-    .filter({ has: page.getByRole("heading", { name: "TEST rent" }) })
+  await (
+    await openRow(page, "TEST rent")
+  )
     .getByRole("button", { name: "Add payment dates" })
     .click();
   dialog = page.getByRole("dialog");
@@ -157,9 +158,9 @@ test("a one-off income moves to Finished once received, and recurring income sta
     await dialog.getByLabel("Expected net amount").fill("500");
     await dialog.getByLabel("Frequency").selectOption(frequency);
     await save(page);
-    await page
-      .locator(".card")
-      .filter({ has: page.getByRole("heading", { name }) })
+    await (
+      await openRow(page, name)
+    )
       .getByRole("button", { name: "Add payment dates" })
       .click();
     await page
@@ -182,13 +183,75 @@ test("a one-off income moves to Finished once received, and recurring income sta
   await expect(finished).toBeVisible();
   await expect(
     page
-      .locator(".grid.cards")
+      .locator(".item-list")
       .first()
       .getByRole("heading", { name: "TEST salary" }),
   ).toBeVisible();
   await expect(page.getByRole("heading", { name: "TEST gift" })).toBeHidden();
-  await finished.locator("summary").click();
+  await finished.locator("summary").first().click();
   await expect(
     finished.getByRole("heading", { name: "TEST gift" }),
   ).toBeVisible();
+});
+
+test("accounts and incoming payments are reachable without scrolling past full-size cards", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "Phone layout");
+  await page.goto("/");
+  await page
+    .getByRole("button", { name: "Set up first account", exact: true })
+    .click();
+  for (let i = 1; i <= 7; i++) {
+    if (i > 1)
+      await page
+        .getByRole("button", { name: "Add account", exact: true })
+        .click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("Name", { exact: true }).fill(`TEST account ${i}`);
+    await dialog.getByLabel("Balance", { exact: true }).fill("1234567.89");
+    await save(page);
+    if (i === 1)
+      await page
+        .getByRole("navigation", { name: "Mobile navigation" })
+        .getByRole("button", { name: "Accounts", exact: true })
+        .click();
+  }
+  const list = await page.locator(".item-list").boundingBox();
+  expect(list!.height).toBeLessThan(page.viewportSize()!.height * 0.6);
+  await expect(page.getByText("Restricted", { exact: true })).toHaveCount(0);
+
+  await nav(page, "Income");
+  await page.getByRole("button", { name: "Add income", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Name", { exact: true }).fill("TEST rent");
+  await dialog.getByLabel("Expected net amount").fill("500");
+  await dialog.getByLabel("Frequency").selectOption("monthly");
+  await save(page);
+  await (
+    await openRow(page, "TEST rent")
+  )
+    .getByRole("button", { name: "Add payment dates" })
+    .click();
+  await page
+    .getByRole("dialog")
+    .getByLabel("First payment date")
+    .fill(new Date().toISOString().slice(0, 10));
+  await save(page);
+  // The payments to receive come before the sources, in short rows.
+  const row = await page
+    .getByRole("row")
+    .filter({ hasText: "TEST rent" })
+    .first()
+    .boundingBox();
+  expect(row!.height).toBeLessThan(110);
+  expect(row!.y).toBeLessThan(
+    (await page.getByRole("heading", { name: "Sources" }).boundingBox())!.y,
+  );
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
 });

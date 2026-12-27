@@ -9,7 +9,7 @@ import {
   type ReactNode,
   type FormEvent,
 } from "react";
-import { X, Plus, Pencil, Trash2 } from "lucide-react";
+import { X, Plus, Pencil, Trash2, ChevronDown } from "lucide-react";
 import type { DialogSpec } from "./context";
 import { parseMoney, decimal } from "./money";
 import { ZodError } from "zod";
@@ -74,6 +74,32 @@ export function Card({
   className?: string;
 }) {
   return <div className={`card ${className}`}>{children}</div>;
+}
+/** One line in a list: name and amount, tap for details and actions. */
+export function ItemRow({
+  title,
+  note,
+  amount,
+  children,
+}: {
+  title: string;
+  note?: ReactNode;
+  amount: string;
+  children: ReactNode;
+}) {
+  return (
+    <details className="card item-row">
+      <summary>
+        <div className="item-main">
+          <h3>{title}</h3>
+          {note && <small>{note}</small>}
+        </div>
+        <span className="big-number">{amount}</span>
+        <ChevronDown size={16} className="item-chevron" aria-hidden="true" />
+      </summary>
+      <div className="item-body">{children}</div>
+    </details>
+  );
 }
 export function Empty({
   title,
@@ -194,12 +220,15 @@ export function Actions({
 export function Table({
   headers,
   children,
+  className = "",
 }: {
   headers: string[];
   children: ReactNode;
+  /** "compact …" turns each row into two short lines on phones. */
+  className?: string;
 }) {
   return (
-    <div className="table-scroll">
+    <div className={`table-scroll ${className}`}>
       <table>
         <thead>
           <tr>
@@ -344,9 +373,7 @@ export function LineChart({
           </span>
         ))}
       </div>
-      <small>
-        Relative scale. Exact balances appear in the accompanying tables.
-      </small>
+      <small>Relative scale.</small>
     </Card>
   );
 }

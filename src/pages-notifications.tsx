@@ -4,7 +4,8 @@ import { today, uid } from "./domain";
 import { formatMoney } from "./money";
 import { download } from "./storage";
 import { stagedHandoffs, discardHandoff } from "./handoff";
-import { parseMpesaText } from "./mpesa";
+import { MPESA_SOURCE, parseMpesaText } from "./mpesa";
+import { keywordMatch, rememberKeyword } from "./account-keywords";
 import {
   ingestNotifications,
   parseNotificationBatch,
@@ -141,7 +142,7 @@ export function NotificationInbox() {
     app.dialog({
       title: previous ? "Edit source mapping" : "Map companion source",
       description:
-        "Copy the exact source ID from the imported candidate. SMS sources start with sms.s; legacy source IDs remain valid. Multiple mappings require an exact account hint; ambiguous mappings never auto-post.",
+        "Copy the source ID from an imported message. SMS sources start with sms.s.",
       fields: [
         { key: "name", label: "Display name" },
         { key: "source", label: "Companion source ID" },
@@ -188,8 +189,7 @@ export function NotificationInbox() {
   function editRule(previous?: ApprovalRule) {
     app.dialog({
       title: previous ? "Edit approval rule" : "Create approval rule",
-      description:
-        "New rules are disabled by default. Simulate before enabling. Incoming automation requires an exact known counterparty. Conflicting rules always hold for review.",
+      description: "New rules start off. Simulate one before turning it on.",
       fields: [
         { key: "name", label: "Rule name" },
         { key: "source", label: "Exact companion source ID" },
@@ -291,8 +291,7 @@ export function NotificationInbox() {
     const c = record.amended ?? record.candidate;
     app.dialog({
       title: "Correct extracted details",
-      description:
-        "Original capture and fingerprint remain preserved. A failed or balance-only original cannot become a completed transaction.",
+      description: "The original message is kept.",
       fields: [
         { key: "amount", label: "Amount", type: "money" },
         {
@@ -357,25 +356,53 @@ export function NotificationInbox() {
     });
   }
   function approve(record: InboxRecord) {
+    const c = record.amended ?? record.candidate;
+    // A card or account number not linked to any account yet.
+    const number =
+      c.source !== MPESA_SOURCE &&
+      /^\d{3,}$/.test(c.accountHint ?? "") &&
+      !mappedAccount(s, c) &&
+      !keywordMatch(s, c, "")
+        ? c.accountHint
+        : undefined;
     app.dialog({
       title: "Approve transaction",
       description:
         "This adds it to your accounts. Any fee is recorded as a separate expense.",
-      fields: postingFields,
+      fields: number
+        ? postingFields.flatMap((field) =>
+            field.key === "accountId"
+              ? [
+                  field,
+                  {
+                    key: "rememberNumber",
+                    label: `Always use this account for ${number}`,
+                    type: "checkbox" as const,
+                  },
+                ]
+              : [field],
+          )
+        : postingFields,
       values: record.posting
-        ? { ...record.posting }
+        ? { ...record.posting, rememberNumber: true }
         : {
+            rememberNumber: true,
             ...suggestPosting(s, record).posting,
             accountId:
               suggestPosting(s, record).posting.accountId ?? accounts[0]?.value,
           },
       submit: async (v) => {
-        await app.mutate("Manually approve notification transaction", (state) =>
-          approveNotification(
-            state,
-            record.id,
-            postingValues(v) as Parameters<typeof approveNotification>[2],
-          ),
+        await app.mutate(
+          "Manually approve notification transaction",
+          (state) => {
+            approveNotification(
+              state,
+              record.id,
+              postingValues(v) as Parameters<typeof approveNotification>[2],
+            );
+            if (number && v.rememberNumber)
+              rememberKeyword(state, String(v.accountId), number);
+          },
         );
       },
     });
@@ -438,15 +465,11 @@ export function NotificationInbox() {
   });
   return (
     <>
-      <PageHead
-        title="Transaction Inbox"
-        subtitle="Add M-Pesa and bank messages, then approve each one."
-      />
+      <PageHead title="Transaction Inbox" />
       <Card>
         <h2>Add M-Pesa and bank messages</h2>
         <p className="muted">
-          Copy one or more M-Pesa or bank messages and paste them here. On
-          Android you can also share a message straight to Pennywise.
+          Paste messages here, or share them to Pennywise on Android.
         </p>
         <label>
           M-Pesa messages

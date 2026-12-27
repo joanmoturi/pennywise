@@ -1,6 +1,7 @@
 import { today, uid, type State, type Transaction } from "./domain";
 import { accountBalances, outstanding, validateState } from "./engine";
 import { fingerprint as statementFingerprint } from "./import";
+import { keywordMatch } from "./account-keywords";
 import { BANK_SOURCE, MPESA_SOURCE, REVIEW_SOURCE } from "./mpesa";
 import {
   notificationBatchSchema,
@@ -501,6 +502,23 @@ export function ingestNotifications(
     )
       continue; // Do not retain unrelated secrets, even as an inbox error.
     const candidate = { ...incoming };
+    // The message text isn't kept, so note which of the person's own words it held.
+    if (candidate.source !== MPESA_SOURCE) {
+      const found = keywordMatch(
+        s,
+        candidate,
+        `${incoming.raw ?? ""} ${incoming.counterparty ?? ""}`,
+      );
+      if (
+        found &&
+        !mappedAccount(s, candidate) &&
+        keywordMatch(s, candidate, "")?.accountId !== found.accountId
+      )
+        candidate.accountHint = [found.keyword, candidate.accountHint]
+          .filter(Boolean)
+          .join(" ")
+          .slice(0, 160);
+    }
     delete candidate.raw;
     const key = identity(candidate);
     const exact = s.notifications.inbox.find(
@@ -641,6 +659,8 @@ export function guessAccount(s: State, c: NotificationCandidate) {
   if (mapped) return mapped;
   if (c.source === MPESA_SOURCE)
     return s.accounts.find((a) => /m-?pesa/i.test(a.name))?.id;
+  const keyword = keywordMatch(s, c)?.accountId;
+  if (keyword) return keyword;
   if (c.source !== BANK_SOURCE && c.source !== REVIEW_SOURCE) return undefined;
   const hint = c.accountHint;
   const banks = s.accounts.filter((a) => a.kind === "bank");

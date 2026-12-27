@@ -1,4 +1,4 @@
-import { test, expect, type Page, acceptTerms, nav } from "./test";
+import { openRow, test, expect, type Page, acceptTerms, nav } from "./test";
 import { readFile } from "node:fs/promises";
 
 async function dialogSave(page: Page, name = "Save") {
@@ -119,9 +119,7 @@ test("complete accounts, income, liabilities, six bonds, budgets, recovery, wind
     await dialog.getByLabel("Annual coupon rate (%)").fill("10");
     await dialog.getByLabel("Expected principal maturity value").fill("10000");
     await dialogSave(page);
-    const card = page.locator(".card").filter({
-      has: page.getByRole("heading", { name: `TEST bond ${i}`, exact: true }),
-    });
+    const card = await openRow(page, `TEST bond ${i}`);
     await card.getByRole("button", { name: "Configure payment dates" }).click();
     await page
       .getByRole("dialog")
@@ -217,6 +215,7 @@ test("bond coupons appear as linked income with shared schedules and receipts, n
     page.getByRole("heading", { name: "Build your income picture" }),
   ).toHaveCount(0);
   await expect(region.locator(".big-number")).toHaveText("KES 450.00");
+  await openRow(page, "TEST linked coupon");
   await expect(region.locator("dl")).toContainText(
     "No unpaid dates configured",
   );
@@ -237,12 +236,7 @@ test("bond coupons appear as linked income with shared schedules and receipts, n
   await dialog.getByLabel("Income type").selectOption("Consulting");
   await dialog.getByLabel("Expected net amount").fill("100");
   await dialogSave(page);
-  const ordinary = page.locator(".card").filter({
-    has: page.getByRole("heading", {
-      name: "TEST ordinary income",
-      exact: true,
-    }),
-  });
+  const ordinary = await openRow(page, "TEST ordinary income");
   await ordinary.getByRole("button", { name: "Add payment dates" }).click();
   await page
     .getByRole("dialog")
@@ -277,6 +271,7 @@ test("bond coupons appear as linked income with shared schedules and receipts, n
     page.getByRole("dialog").getByLabel("Actual amount received"),
   ).toHaveValue("350.00");
   await dialogSave(page);
+  await openRow(page, "TEST linked coupon");
   await page.getByRole("button", { name: "Record principal recovery" }).click();
   await page
     .getByRole("dialog")
@@ -284,6 +279,7 @@ test("bond coupons appear as linked income with shared schedules and receipts, n
     .fill("1000");
   await dialogSave(page);
   await nav(page, "Income");
+  await openRow(page, "TEST linked coupon");
   await expect(
     region.locator("dl").getByText("KES 450.00", { exact: true }),
   ).toBeVisible();
@@ -344,6 +340,7 @@ test("bond coupons appear as linked income with shared schedules and receipts, n
   await context.setOffline(true);
   await page.reload();
   await nav(page, "Income");
+  await openRow(page, "TEST linked coupon");
   await expect(
     region.locator("dl").getByText("KES 450.00", { exact: true }),
   ).toBeVisible();

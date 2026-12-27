@@ -1,4 +1,4 @@
-import { test, expect, type Page, nav } from "./test";
+import { openRow, test, expect, type Page, nav } from "./test";
 
 async function save(page: Page, label = "Save") {
   await page
@@ -71,7 +71,9 @@ test("offline account, budget, recurring and transaction creates and edits survi
     .toBe(true);
   await context.setOffline(true);
   await nav(page, "Accounts");
-  await page
+  await (
+    await openRow(page, "TEST save account")
+  )
     .getByRole("button", { name: "Edit TEST save account", exact: true })
     .click();
   await page

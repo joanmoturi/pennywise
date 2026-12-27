@@ -1,4 +1,12 @@
-import { test, expect, devices, type Page, acceptTerms, nav } from "./test";
+import {
+  openRow,
+  test,
+  expect,
+  devices,
+  type Page,
+  acceptTerms,
+  nav,
+} from "./test";
 import { readFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import type { State } from "../src/domain";
@@ -140,7 +148,9 @@ test("calendar tenant payments credit business revenue without profit and preser
     .getByLabel("Business source account (distributions only)", { exact: true })
     .selectOption({ label: "TEST rental bank" });
   await save(page);
-  await page
+  await (
+    await openRow(page, "TEST tenant")
+  )
     .getByRole("button", { name: "Add payment dates", exact: true })
     .click();
   dialog = page.getByRole("dialog");

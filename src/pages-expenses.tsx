@@ -79,8 +79,7 @@ export function prepaidDialog(
       };
   app.dialog({
     title: existing ? "Correct prepaid expense" : "Pay in advance",
-    description:
-      "For a service you paid ahead, like 6 months of Wi-Fi. The cost is spread over the months it covers.",
+    description: "For something paid ahead, like 6 months of Wi-Fi.",
     fields: [
       { key: "name", label: "Expense name" },
       {
@@ -203,8 +202,7 @@ export function prepaidDialog(
 function payDialog(app: AppContext, o: Occurrence) {
   app.dialog({
     title: "Confirm recurring expense payment",
-    description:
-      "Only confirmed payments affect actual cash. For a variable expense, adjust its occurrence amount first. A covered prepaid service requires explicit additional-payment approval.",
+    description: "Record what you actually paid.",
     fields: [
       money("amount", "Actual amount paid"),
       { key: "date", label: "Actual payment date", type: "date" },
@@ -242,8 +240,7 @@ export function RecurringPage() {
   function adjust(o: Occurrence) {
     app.dialog({
       title: "Adjust, postpone or skip occurrence",
-      description:
-        "The original schedule identity remains unchanged. Existing actual payments stay in the ledger.",
+      description: "Payments you already recorded stay.",
       fields: [
         money("amount", "This period's expected amount"),
         { key: "due", label: "Revised due date", type: "date" },
@@ -273,7 +270,6 @@ export function RecurringPage() {
     <>
       <PageHead
         title="Recurring expenses"
-        subtitle="Bills that repeat."
         action={
           <AddButton onClick={() => editRecord(app, "recurring")}>
             Add recurring expense
@@ -333,15 +329,10 @@ export function RecurringPage() {
                 {r.category} / {r.frequency} /{" "}
                 {r.essential ? "essential" : "discretionary"}
               </p>
+              <small>Next due: {nextOccurrence(s, r) || "none"}</small>
               <small>
-                Next unpaid occurrence:{" "}
-                {nextOccurrence(s, r) || "None in generated horizon"}
-              </small>
-              <small>
-                Remind {r.reminderDays} days before due /{" "}
-                {r.autoBudget
-                  ? "included in budgets"
-                  : "not automatically budgeted"}
+                Reminder {r.reminderDays} days before
+                {r.autoBudget && " · in budgets"}
               </small>
               <Button secondary onClick={() => prepaidDialog(app, r.id)}>
                 Pay in Advance
@@ -369,7 +360,9 @@ export function RecurringPage() {
                 <td>{s.recurring.find((r) => r.id === o.recurringId)?.name}</td>
                 <td>
                   {o.due}
-                  <small>Original: {o.scheduledDate}</small>
+                  {o.scheduledDate !== o.due && (
+                    <small>Original: {o.scheduledDate}</small>
+                  )}
                 </td>
                 <td>
                   {fmt(o.amount)}
@@ -393,7 +386,7 @@ export function RecurringPage() {
                       onClick={() =>
                         app.confirm(
                           "Undo actual payments for this occurrence?",
-                          "Scheduled history is preserved. Its payment transactions will be deleted and balances recalculated.",
+                          "This deletes its payment transactions and recalculates balances.",
                           async () =>
                             app.mutate(
                               "Undo recurring occurrence payment",
@@ -490,7 +483,7 @@ export function OccasionalPage() {
                       app.dialog({
                         title: "Confirm occasional expense",
                         description:
-                          "Release linked reserve funds first if needed. This creates an actual cash expense, not a monthly recurring obligation.",
+                          "Records a one-off expense. Release any reserve money first.",
                         fields: [
                           money("amount", "Actual amount"),
                           { key: "date", label: "Actual date", type: "date" },
@@ -590,7 +583,7 @@ export function PrepaidPage() {
               </div>
               <h3>{p.name}</h3>
               <div className="big-number">{fmt(prepaidBalance(s, p))}</div>
-              <small>Current prepaid asset balance (daily allocation)</small>
+              <small>Value still unused</small>
               <dl>
                 <dt>Actual cash paid</dt>
                 <dd>
@@ -638,7 +631,7 @@ export function PrepaidPage() {
                   app.dialog({
                     title: "Terminate / refund prepaid coverage",
                     description:
-                      "Enter only a refund actually received. Unrefunded unconsumed cost is recognized on termination; remaining coverage is released.",
+                      "Enter only a refund you received. Remaining coverage ends.",
                     fields: [
                       {
                         key: "date",
@@ -671,7 +664,7 @@ export function PrepaidPage() {
                     app.dialog({
                       title: "Correct prepaid termination / refund",
                       description:
-                        "Correct actual historical facts only. The refund ledger and coverage termination are updated together with an audit trail.",
+                        "Updates the refund and the end date together.",
                       fields: [
                         {
                           key: "date",
@@ -786,7 +779,7 @@ export function captureDialog(app: AppContext, b: Budget, category?: string) {
     title: category
       ? `Capture savings: ${category}`
       : "Capture monthly savings",
-    description: `Up to ${formatMoney(capacity, app.state.settings.currency)} is both unspent and backed by available cash. Split across up to three destinations. Available/unallocated decisions create no money movement. Carry-forward earmarks are protected until the target period begins.`,
+    description: `Up to ${formatMoney(capacity, app.state.settings.currency)} left to save. Split it up to three ways.`,
     fields,
     values,
     submitLabel: "Confirm savings decisions",
@@ -903,7 +896,6 @@ export function MonthlyReviewPage({
         <Metric
           label="Under-budget allocation"
           value={fmt(review.snapshot.unspent)}
-          hint="Not automatically saved"
         />
         <Metric
           label="Actually saved / earmarked"
@@ -971,7 +963,6 @@ export function MonthlyReviewPage({
           <Metric
             label="Starting available funds (reconstructed)"
             value={fmt(review.startingAvailable)}
-            hint="Recorded opening balances plus prior transactions and original dated obligations"
           />
           <div className="metrics">
             <Metric
@@ -981,7 +972,6 @@ export function MonthlyReviewPage({
             <Metric
               label="Expenses actually paid (cash)"
               value={fmt(review.cashPaid)}
-              hint="Includes upfront prepayments once"
             />
             <Metric
               label="Prepaid cost recognized"
@@ -1032,7 +1022,7 @@ export function MonthlyReviewPage({
                 Last finalized {finalized.finalizedAt}.{" "}
                 {JSON.stringify(finalized.snapshot) !==
                 JSON.stringify(review.snapshot)
-                  ? "Records have changed since finalization. Review the correction and finalize a new snapshot; previous versions remain."
+                  ? "Records have changed since. Review and finalize again."
                   : "Current figures match the retained snapshot."}
               </p>
             )}
@@ -1040,7 +1030,7 @@ export function MonthlyReviewPage({
               onClick={() =>
                 app.confirm(
                   "Finalize this budget-period review?",
-                  "This keeps a snapshot without locking or deleting historical records. Later corrections remain audited and can be reviewed again.",
+                  "Saves a snapshot. You can still make corrections.",
                   async () =>
                     app.mutate("Finalize monthly review snapshot", (s) =>
                       finalizeReview(s, b),
@@ -1079,7 +1069,7 @@ export function MonthlyReviewPage({
                 onClick={() =>
                   app.confirm(
                     "Undo savings capture?",
-                    "This reverses its account-transfer and reserve ledger entries and removes its carry-forward decision. Do this only when correcting recordkeeping, not to pretend a real bank transfer was reversed.",
+                    "Reverses its records in Pennywise only. It doesn't move money back at your bank.",
                     async () =>
                       app.mutate("Undo complete savings capture", (s) =>
                         undoCapture(s, c.id),

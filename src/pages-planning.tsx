@@ -97,7 +97,7 @@ export function OverviewPage() {
         )}
         action={
           <Button secondary onClick={() => app.navigate("accounts")}>
-            Manage accounts
+            Accounts
             <ArrowRight size={16} />
           </Button>
         }
@@ -131,18 +131,17 @@ export function OverviewPage() {
       </div>
       <div className="hero">
         <div>
-          <span className="eyebrow">AVAILABLE AFTER COMMITMENTS</span>
+          <span className="eyebrow">AVAILABLE TO SPEND</span>
           <div className="hero-amount">{fmt(totals.available)}</div>
-          <p>Cash you can use now, after what you owe and set aside.</p>
           <Badge>{b.name}</Badge>
         </div>
         <div className="hero-aside">
-          <span>Safe discretionary allowance</span>
+          <span>Safe to spend</span>
           <strong>
             {fmt(allowance.daily)}
             <small>/ day</small>
           </strong>
-          <p>{allowance.days} day planning horizon</p>
+          <p>for the next {allowance.days} days</p>
         </div>
       </div>
       <BackupHealthCard />
@@ -191,7 +190,6 @@ export function OverviewPage() {
               {daily.commitments.length} to review
             </Badge>
           </div>
-          <p>Due in the next 7 days, plus anything overdue.</p>
           {daily.commitments.length ? (
             <ul className="daily-commitments">
               {daily.commitments.slice(0, 4).map((item) => (
@@ -219,13 +217,10 @@ export function OverviewPage() {
               ))}
             </ul>
           ) : (
-            <p>No bills due in this period.</p>
+            <p>Nothing due in the next 7 days.</p>
           )}
           {daily.commitments.length > 4 && (
-            <p>
-              Showing the first 4 of {daily.commitments.length}. Open Recurring
-              Expenses, Debts or Budgets for the full lists.
-            </p>
+            <p>Showing 4 of {daily.commitments.length}.</p>
           )}
           <Button secondary onClick={() => app.navigate("recurring")}>
             Manage recurring bills
@@ -235,11 +230,7 @@ export function OverviewPage() {
       <details className="overview-details">
         <summary>Financial details & reports</summary>
         <div className="metrics">
-          <Metric
-            label="Liquid cash"
-            value={fmt(totals.liquid)}
-            hint="Actual account balances"
-          />
+          <Metric label="Liquid cash" value={fmt(totals.liquid)} />
           <Metric
             label="Total recorded assets"
             value={fmt(totals.assets)}
@@ -253,7 +244,6 @@ export function OverviewPage() {
           <Metric
             label="Outstanding liabilities"
             value={fmt(totals.liabilities)}
-            hint="Not personal earned income"
           />
         </div>
         <div className="metrics">
@@ -264,12 +254,10 @@ export function OverviewPage() {
           <Metric
             label="Business-owned cash"
             value={fmt(totals.businessCash)}
-            hint="Excluded from personal available money"
           />
           <Metric
             label="Personal savings / earmarks"
             value={fmt(totals.reserves)}
-            hint="Already owned, not extra income"
           />
           <Metric
             label="Month-end available (forecast)"
@@ -288,7 +276,6 @@ export function OverviewPage() {
                     .slice(0, 10),
               )?.expected ?? totals.available,
             )}
-            hint="After protected money and liabilities; not actual cash"
           />
         </div>
         {s.businesses.length > 0 && (
@@ -309,7 +296,6 @@ export function OverviewPage() {
                 </p>
               );
             })}
-            <p>Business money isn't counted as your personal cash.</p>
           </Card>
         )}
         <div className="metrics">
@@ -434,9 +420,6 @@ export function OverviewPage() {
                   : `${projection.runwayDays} days`}
               </dd>
             </dl>
-            <p className="notice">
-              Forecasts are estimates, not money you have.
-            </p>
           </Card>
         </div>
         {(totals.available < 0 ||
@@ -504,7 +487,6 @@ export function DecisionPanel() {
       <div className="card-head">
         <div>
           <h3>Before you spend</h3>
-          <p>Works offline. Nothing is sent to AI.</p>
         </div>
         <Button
           secondary
@@ -560,8 +542,7 @@ export function ForecastPage() {
   function configure() {
     app.dialog({
       title: "Forecast assumptions",
-      description:
-        "These are local hypothetical inputs. No account balance or transaction is changed.",
+      description: "Your real balances don't change.",
       fields: [
         { key: "days", label: "Days (1-730)", type: "number" },
         { key: "income", label: "Scenario-only one-off income", type: "money" },
@@ -596,8 +577,8 @@ export function ForecastPage() {
   return (
     <>
       <PageHead
-        title="Plan beyond this month"
-        subtitle="See what's coming up."
+        title="Forecast"
+        subtitle="Estimates only. Your real balances don't change."
         action={<Button onClick={configure}>Adjust assumptions</Button>}
       />
       <AllowanceWorkspace />
@@ -634,7 +615,6 @@ export function ForecastPage() {
         <Metric
           label="Minimum survival / planning month"
           value={fmt(result.monthlySurvival)}
-          hint="Active budget essential spending"
         />
         <Metric
           label="Monthly deficit / (surplus)"
@@ -644,7 +624,6 @@ export function ForecastPage() {
         <Metric
           label="Funds become insufficient"
           value={result.insufficient || `Beyond ${assumptions.days} days`}
-          hint="Under displayed assumptions only"
         />
       </div>
       <LineChart
@@ -667,9 +646,8 @@ export function ForecastPage() {
           },
         ]}
       />
-      <p className="notice">Forecasts don't change your real balances.</p>
-      <Card>
-        <h3>Exact projected balances</h3>
+      <details className="card">
+        <summary>Weekly balances</summary>
         <Table headers={["Date", "Conservative", "Expected", "Optimistic"]}>
           {result.lines
             .filter((_, i) => i % 7 === 0 || i === result.lines.length - 1)
@@ -682,7 +660,7 @@ export function ForecastPage() {
               </tr>
             ))}
         </Table>
-      </Card>
+      </details>
       <Card>
         <div className="card-head">
           <h3>What-if scenario comparison</h3>
@@ -759,7 +737,7 @@ export function WindfallsPage() {
   return (
     <>
       <PageHead
-        title="Make a windfall work harder"
+        title="Windfalls"
         subtitle="Split money you received."
         action={
           <AddButton onClick={() => editRecord(app, "rules")}>

@@ -1,3 +1,4 @@
+import { parseKeywords, checkKeywordsUnique } from "./account-keywords";
 import {
   uid,
   today,
@@ -65,7 +66,7 @@ export function recordFields(s: State, kind: Collection): Field[] {
       }),
       // Shown as today's balance; the stored opening figure is derived from it.
       f("balanceToday", "Balance", "money", {
-        help: "What your bank or M-Pesa showed. Transactions you add are counted from here.",
+        help: "What your bank or M-Pesa shows.",
       }),
       f("balanceAsOf", "As of", "select", {
         options: [
@@ -76,11 +77,15 @@ export function recordFields(s: State, kind: Collection): Field[] {
           },
         ],
       }),
+      f("keywords", "Card or account numbers", "text", {
+        required: false,
+        help: "From its messages, e.g. 3352, 4701. Words work too.",
+      }),
       f("restricted", "Restricted portion", "money"),
       f("businessId", "Business ownership (optional)", "select", {
         required: false,
         options: s.businesses.map((b) => ({ value: b.id, label: b.name })),
-        help: "Blank preserves the existing personal/legacy classification. Assigning a business reclassifies this account's entire history, not its cash.",
+        help: "Changing this moves the account's whole history too.",
       }),
       f(
         "reclassificationConfirmed",
@@ -100,11 +105,11 @@ export function recordFields(s: State, kind: Collection): Field[] {
         options: options(["confirmed", "reliable", "uncertain"]),
       }),
       f("taxBps", "Tax assumption (%)", "rate", {
-        help: "Reference only. Expected amounts are net; actual receipts are entered explicitly.",
+        help: "For reference only.",
       }),
       {
         ...account,
-        help: "Choose the account receiving the money. Tenant rent and customer payments belong in the receiving business account, not the distribution fields below.",
+        help: "The account the money goes into.",
       },
       f("active", "Active", "checkbox"),
       f(
@@ -114,7 +119,7 @@ export function recordFields(s: State, kind: Collection): Field[] {
         {
           required: false,
           options: s.businesses.map((b) => ({ value: b.id, label: b.name })),
-          help: "Only for profit paid from a business to you personally. Leave None for tenant rent or customer payments into the business.",
+          help: "Only for profit paid to you. Leave None for rent or customer payments.",
         },
       ),
       f(
@@ -134,7 +139,7 @@ export function recordFields(s: State, kind: Collection): Field[] {
     return [
       f("name", kind === "liabilities" ? "Business / creditor" : "Borrower"),
       f("principal", "Original principal", "money", {
-        help: "Pre-existing obligation: no cash is created. Use a ledger draw/disbursement for new funds.",
+        help: "For debts you already have. This doesn't change your cash.",
       }),
       f("date", "Date originated", "date"),
       f("due", "Repayment due", "date"),
@@ -144,7 +149,7 @@ export function recordFields(s: State, kind: Collection): Field[] {
       ...(kind === "receivables"
         ? [
             f("interestBps", "Interest assumption (%)", "rate", {
-              help: "Principal recovery is not earned income. Record actual interest separately.",
+              help: "Repayments aren't income. Record interest separately.",
             }),
           ]
         : []),
@@ -157,7 +162,7 @@ export function recordFields(s: State, kind: Collection): Field[] {
       f("issuer", "Issuer"),
       f("principal", "Principal held", "money"),
       f("exactCouponPercent", "Annual coupon rate (%)", "number", {
-        help: "Coupon rate, not market yield. Retains fractional basis points from official terms.",
+        help: "The coupon rate, not the market yield.",
       }),
       f("taxBps", "Applicable tax assumption (%)", "rate"),
       f("paymentsPerYear", "Coupon payments per year", "number"),
@@ -175,13 +180,13 @@ export function recordFields(s: State, kind: Collection): Field[] {
         "money",
         {
           required: false,
-          help: "Estimate basis only. Do not reduce Principal held for historical repayments: the existing asset ledger already subtracts actual principal-recovery transactions.",
+          help: "Only for estimates. Don't reduce Principal held yourself; recorded repayments are already subtracted.",
         },
       ),
       f("redemptionEstimate", "Future amortisation estimate", "select", {
         required: false,
         options: options(["manual", "standard", "full-at-first"]),
-        help: "Default manual. Standard uses published outstanding-principal percentages only after the verified principal date. Full-at-first is for confirmed full redemption. Review all CSD holdings, pledge and small-holding conditions first; estimates never post repayments.",
+        help: "Only affects estimates. Leave on manual unless CBK terms say otherwise.",
       }),
       account,
       common[1],
@@ -302,7 +307,7 @@ export function recordFields(s: State, kind: Collection): Field[] {
       options: options(["fixed", "percent", "threshold"]),
     }),
     f("value", "Fixed amount / percentage / reserve threshold", "money", {
-      help: "For percent mode enter e.g. 25.00 for 25%. Percentages apply to the original receipt.",
+      help: "For percent, enter 25.00 for 25%.",
     }),
     f("cap", "Maximum allocation (0 = no cap)", "money"),
     f("minimumCash", "Only apply if remaining cash reaches", "money"),
@@ -459,7 +464,7 @@ export function editRecord(
     title: `${record ? "Edit" : "Add"} ${kind === "liabilities" ? "liability" : kind === "necessities" ? "necessity" : kind === "recurring" ? "recurring expense" : kind === "occasional" ? "occasional expense" : kind.slice(0, -1)}`,
     description:
       kind === "bonds"
-        ? "Use your bond documents. No rates or payment schedules are inferred. Add explicit payment dates after saving."
+        ? "Use your bond documents. Add payment dates after saving."
         : undefined,
     fields: recordFields(app.state, kind).map((field) => ({
       ...field,
@@ -491,6 +496,8 @@ export function editRecord(
                   record.id,
                 ),
                 balanceAsOf: "now",
+                keywords:
+                  "keywords" in record ? record.keywords?.join(", ") : "",
               }
             : {}),
           ...(kind === "bonds" && "couponBps" in record
@@ -548,6 +555,10 @@ export function editRecord(
             );
         }
         if (kind === "accounts") {
+          const keywords = parseKeywords(String(values.keywords ?? ""));
+          checkKeywordsUnique(s, String(values.id), keywords);
+          if (keywords.length) values.keywords = keywords;
+          else delete values.keywords;
           // The balance on the chosen day minus what's recorded up to then gives
           // the opening. "Start of this month" is the close of the day before.
           const until =
@@ -630,7 +641,7 @@ export function deleteRecord(
 ) {
   app.confirm(
     `Delete ${record.name}?`,
-    "Linked records block deletion. Archive or deactivate records you need to retain. This cannot be undone without a backup.",
+    "This can't be undone without a backup. Records in use can't be deleted.",
     async () => {
       await app.mutate(`Delete ${kind}`, (s) => {
         const list = s[kind] as { id: string }[];
@@ -657,7 +668,7 @@ export function transactionFields(s: State): Field[] {
       options: options(
         transactionTypes.filter((t) => t !== "reserve_transfer"),
       ),
-      help: "Choose expense for spending or income for earned money. Transfers and loan repayments have their own types so they are not counted twice.",
+      help: "Use transfer for moving money between your accounts.",
     }),
     f("amount", "Amount", "money"),
     f("date", "Transaction date", "date"),
@@ -682,7 +693,7 @@ export function transactionFields(s: State): Field[] {
       {
         required: false,
         options: options(["capital", "owner_distribution"]),
-        help: "Capital is not business revenue. An owner distribution uses existing retained profit, not new consolidated income.",
+        help: "Capital and payouts aren't business revenue.",
       },
     ),
     f("paymentMethod", "Payment method", "text", { required: false }),
@@ -744,7 +755,7 @@ export function editTransaction(
   app.dialog({
     title: record ? "Edit transaction" : "Add transaction",
     description:
-      "Income is earned or distributed money only. Draws, transfers and loan recoveries have distinct ledger types. Expected payments belong in Income or Bonds.",
+      "For money that has already moved. Expected payments go in Income or Bonds.",
     fields: transactionFields(app.state),
     context: (values) => {
       const accountId = String(values.accountId ?? "");
@@ -853,7 +864,7 @@ export function deleteTransaction(app: AppContext, t: Transaction) {
     group.length > 1
       ? "Undo entire windfall allocation?"
       : "Delete transaction?",
-    "Balances and linked payments will be recalculated. A receipt with allocations cannot be deleted until those allocations are undone.",
+    "Your balances will be recalculated.",
     async () =>
       app.mutate("Delete ledger transaction / allocation", (s) => {
         if (s.transactions.some((r) => r.windfallId === t.id))
@@ -885,7 +896,7 @@ export function addSchedule(
   app.dialog({
     title: "Add expected payment schedule",
     description:
-      "Dates are projections, never actual cash. Start with a date from your documents; review generated dates before use. Custom and irregular schedules add one explicit date at a time.",
+      "When you expect to be paid. Custom and irregular add one date at a time.",
     fields: [
       f("first", "First payment date", "date"),
       f("frequency", "Schedule frequency", "select", {
@@ -963,8 +974,8 @@ export function receive(app: AppContext, eventId: string) {
   app.dialog({
     title: "Confirm actual receipt",
     description: linkedBusiness
-      ? "Choose whether this is a tenant/client payment into the business or a profit payout to you. A client payment corrects this source's unpaid calendar entries; previously posted receipts are preserved. No bank transfer is performed."
-      : "Enter only money actually received. Partial receipts remain outstanding; differing receipts reconcile to the ledger.",
+      ? "Is this a customer payment into the business, or profit paid to you? A customer payment also updates this source's unpaid dates."
+      : "Enter what you received. Any balance stays due.",
     fields: [
       ...(linkedBusiness
         ? [
@@ -989,7 +1000,7 @@ export function receive(app: AppContext, eventId: string) {
                 options: app.state.accounts
                   .filter((a) => a.businessId === income!.businessId)
                   .map((a) => ({ value: a.id, label: a.name })),
-                help: "Used only for tenant/client payments. Profit payouts keep their existing source and personal destination.",
+                help: "Only for customer payments.",
               },
             ),
           ]
@@ -1038,7 +1049,7 @@ export function transferReserve(
   app.dialog({
     title: withdraw ? "Release reserved funds" : "Fund reserve",
     description:
-      "This earmarks cash already in the linked account, not an external transfer or an expense. Releasing makes it available for a separately recorded expense.",
+      "Sets aside money already in the account. Nothing is spent or transferred.",
     fields: [
       f("amount", "Amount", "money"),
       f("date", "Date", "date"),
@@ -1068,7 +1079,7 @@ export function transferReserve(
 export function confirmWindfall(app: AppContext, receiptId: string) {
   app.confirm(
     "Commit this windfall allocation?",
-    "This records actual liability / necessity payments and reserve earmarks. Only confirm payments you have made. No bank transfers or investments are executed by the app.",
+    "Only confirm payments you have made. Pennywise doesn't move money.",
     async () =>
       app.mutate("Commit approved windfall waterfall", (s) =>
         commitWindfall(s, receiptId),

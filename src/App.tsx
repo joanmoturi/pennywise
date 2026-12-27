@@ -89,12 +89,12 @@ const mainNav = [
   "overview",
   "transactions",
   "budgets",
+  "accounts",
   "income",
   "obligations",
   "bonds",
 ];
 const moreNav = [
-  "accounts",
   "businesses",
   "recurring",
   "occasional",
@@ -107,6 +107,7 @@ const moreNav = [
   "reports",
   "inbox",
 ];
+const bottomNav = ["overview", "transactions", "budgets", "accounts", "income"];
 const footerNav = ["backup", "settings"];
 const ActivePage = memo(function ActivePage({ section }: { section: string }) {
   return (
@@ -524,8 +525,7 @@ export default function App() {
             </header>
             {localPreview && (
               <div className="notice local-preview-banner">
-                LOCAL CONNECTED-FINANCE PREVIEW / Separate browser storage.
-                Nothing here changes the deployed app.
+                Local preview. Your real app isn't affected.
               </div>
             )}
             {state.settings.demo && (
@@ -640,11 +640,7 @@ export default function App() {
           </div>
           <nav className="bottom-nav" aria-label="Mobile navigation">
             {navigation
-              .filter((n) =>
-                ["overview", "transactions", "budgets", "income"].includes(
-                  n.id,
-                ),
-              )
+              .filter((n) => bottomNav.includes(n.id))
               .map((n) => (
                 <button
                   key={n.id}

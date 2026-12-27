@@ -1253,6 +1253,401 @@ pre {
     scroll-behavior: auto !important;
   }
 }
+/* Tap-to-open list rows: accounts, income sources, bonds */
+.item-list {
+  margin-bottom: 22px;
+}
+.item-list .item-row,
+.item-list .item-row[open] {
+  margin: 0;
+  padding: 0;
+  border-radius: 0;
+  border-bottom-width: 0;
+  box-shadow: none;
+}
+.item-list .item-row:first-child {
+  border-radius: 13px 13px 0 0;
+}
+.item-list .item-row:last-child {
+  border-radius: 0 0 13px 13px;
+  border-bottom-width: 1px;
+}
+.item-list .item-row:only-child {
+  border-radius: 13px;
+}
+.item-list .item-row > summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 56px;
+  padding: 9px 16px;
+  color: var(--ink);
+  list-style: none;
+}
+.item-list .item-row > summary::-webkit-details-marker {
+  display: none;
+}
+.item-list .item-row > summary:focus-visible {
+  outline-offset: -3px;
+}
+.item-main {
+  flex: 1;
+  min-width: 0;
+}
+.item-main h3 {
+  display: block;
+  margin: 0;
+  font-size: 0.92rem;
+  overflow-wrap: anywhere;
+}
+.item-main small {
+  display: block;
+  line-height: 1.4;
+}
+.item-main .badge {
+  margin-left: 6px;
+}
+.item-list .item-row > summary .big-number {
+  margin: 0;
+  font-size: 0.95rem;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+.item-chevron {
+  flex-shrink: 0;
+  color: var(--muted);
+}
+.item-list .item-row[open] > summary .item-chevron {
+  transform: rotate(180deg);
+}
+.item-body {
+  padding: 0 16px 14px;
+}
+.item-body dl {
+  margin: 4px 0 12px;
+  gap: 8px 14px;
+}
+.page-options {
+  margin: 0;
+}
+.page-options > summary {
+  padding: 12px 0;
+}
+.card-head > select {
+  width: auto;
+}
+.filter-toggle {
+  display: none;
+}
+[role="tablist"] {
+  margin-bottom: 14px;
+}
+[role="tab"][aria-selected="true"] {
+  border-color: var(--teal);
+  color: var(--teal);
+}
+.daily-amount {
+  color: var(--ink);
+}
+.budget-buttons {
+  margin-bottom: 8px;
+}
+
+@media (max-width: 800px) {
+  .item-list .item-row > summary {
+    min-height: 56px;
+  }
+  .page-options > summary {
+    min-height: 44px;
+  }
+  .filter-toggle {
+    display: inline-flex;
+  }
+  .filters:not(.open) > :not(input, .filter-toggle) {
+    display: none;
+  }
+  .toolbar.filters > input {
+    width: auto;
+    min-width: 0;
+    flex: 1 1 55%;
+  }
+  .toolbar.filters > label {
+    flex: 1 1 40%;
+  }
+  .bottom-nav button {
+    min-width: 0;
+    padding: 6px 0;
+    font-size: 0.65rem;
+  }
+}
+
+/* Phones: tighter spacing, and two-line rows instead of tall table cards */
+@media (max-width: 500px) {
+  main {
+    padding: 16px 14px 90px;
+  }
+  .topbar {
+    padding: 6px 14px;
+  }
+  h1 {
+    font-size: 1.35rem;
+    margin-bottom: 0.2rem;
+  }
+  h2 {
+    font-size: 1.1rem;
+    margin-bottom: 0.6rem;
+  }
+  h3 {
+    font-size: 0.95rem;
+  }
+  .page-head {
+    flex-flow: row wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin: 0 0 14px;
+  }
+  .page-head > div:first-child {
+    flex: 1 1 45%;
+  }
+  .backup-reminder {
+    margin-bottom: 8px;
+  }
+  .quick-actions {
+    margin-bottom: 14px;
+  }
+  .quick-actions .button {
+    flex: 1 1 auto;
+    padding: 10px 8px;
+  }
+  .card,
+  .hero {
+    padding: 15px;
+    margin-bottom: 14px;
+  }
+  .hero {
+    gap: 12px;
+  }
+  .hero-amount {
+    font-size: 1.6rem;
+    margin: 6px 0 10px;
+  }
+  .hero .eyebrow {
+    margin-bottom: 0;
+  }
+  .hero-aside {
+    padding-top: 12px;
+  }
+  .hero-aside strong {
+    font-size: 1.15rem;
+    margin: 4px 0;
+  }
+  .daily-amount {
+    font-size: 1.25rem;
+    margin-bottom: 6px;
+  }
+  .big-number {
+    font-size: 1.25rem;
+    margin: 8px 0;
+  }
+  .grid {
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+  .metrics {
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .metrics .metric {
+    margin: 0;
+    padding: 10px 12px;
+    gap: 3px;
+  }
+  .metric > span {
+    font-size: 0.72rem;
+  }
+  .metric small {
+    font-size: 0.7rem;
+    line-height: 1.4;
+  }
+  .item-list {
+    margin-bottom: 14px;
+  }
+  .toolbar {
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+  .notice {
+    padding: 11px 13px;
+    margin: 12px 0;
+  }
+  .empty {
+    padding: 22px 15px;
+  }
+  .page-footer {
+    margin-top: 16px;
+  }
+  .profile-grid {
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .profile {
+    padding: 10px 12px;
+    gap: 3px;
+  }
+  .table-scroll {
+    margin: 10px 0;
+  }
+  .table-scroll tr {
+    margin-bottom: 8px;
+    padding: 4px;
+  }
+  .table-scroll td {
+    padding: 6px 8px;
+  }
+  .cell-label {
+    font-size: 0.68rem;
+    margin-bottom: 2px;
+  }
+
+  .table-scroll.compact {
+    margin-bottom: 0;
+  }
+  .compact tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 10px;
+    margin: 0;
+    padding: 8px 0;
+    border: 0;
+    border-top: 1px solid var(--line);
+    border-radius: 0;
+  }
+  .compact td {
+    padding: 0;
+    font-size: 0.75rem;
+    color: var(--muted);
+  }
+  .compact td small {
+    margin: 0;
+  }
+  .compact .cell-label,
+  .compact td.quiet {
+    display: none;
+  }
+  .compact td:last-child {
+    margin-left: auto;
+  }
+  .compact td .actions {
+    gap: 4px;
+    flex-wrap: nowrap;
+  }
+  .compact td .text-button {
+    justify-content: center;
+    white-space: nowrap;
+  }
+  /* First line: what it is, and how much */
+  .calendar-table td:nth-child(2),
+  .budget-table td:nth-child(1) {
+    order: -2;
+    flex: 1 1 55%;
+    font-size: 0.86rem;
+    font-weight: 600;
+    color: var(--ink);
+  }
+  .compact td:nth-child(2) small {
+    font-weight: 400;
+  }
+  .calendar-table td:nth-child(3),
+  .budget-table td:nth-child(4) {
+    order: -1;
+    font-size: 0.86rem;
+    font-weight: 600;
+    color: var(--ink);
+    text-align: right;
+  }
+  /* Transactions: details on the left, amount and buttons on the right */
+  .transactions-table tr {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+  }
+  .transactions-table td:nth-child(1) {
+    grid-area: 2 / 1;
+  }
+  .transactions-table td:nth-child(2) {
+    grid-area: 1 / 1 / 2 / 3;
+    font-size: 0.86rem;
+    color: var(--ink);
+  }
+  .transactions-table td:nth-child(3) {
+    grid-area: 3 / 1 / 4 / 3;
+  }
+  .transactions-table td:nth-child(4) {
+    grid-area: 2 / 2;
+  }
+  .transactions-table td:nth-child(5) {
+    grid-area: 1 / 3;
+    font-size: 0.86rem;
+    font-weight: 600;
+    color: var(--ink);
+    text-align: right;
+  }
+  .transactions-table td:nth-child(6) {
+    grid-area: 2 / 3 / 4 / 4;
+  }
+  .transactions-table .actions,
+  .transactions-table label {
+    gap: 0;
+    margin: 0;
+  }
+  /* Budget: "Spent x of y", then the bar beside the buttons */
+  .budget-table td:nth-child(3) {
+    order: 0;
+  }
+  .budget-table td:nth-child(3)::before {
+    content: "Spent ";
+  }
+  .budget-table td:nth-child(2) {
+    order: 1;
+  }
+  .budget-table td:nth-child(2)::before {
+    content: "of ";
+  }
+  .budget-table td:nth-child(2) small {
+    display: inline;
+  }
+  .budget-table td:nth-child(5) {
+    order: 2;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: 1 1 100px;
+    flex-wrap: wrap;
+  }
+  .budget-table td:nth-child(5) .progress {
+    flex: 1 1 60px;
+    margin: 0;
+  }
+  .budget-table .on-track {
+    display: none;
+  }
+  main details.card {
+    margin-top: 0;
+    padding: 6px 15px;
+  }
+  .budget-table td:nth-child(6) {
+    order: 3;
+  }
+  .budget-table details {
+    margin: 0;
+    font-weight: 400;
+  }
+  .budget-table details summary {
+    display: flex;
+    align-items: center;
+  }
+}
 @media print {
   :root {
     --bg: #fff;
@@ -1361,23 +1756,6 @@ details.card > summary,
   padding: 6px 0;
   font-size: 0.95rem;
   color: var(--muted);
-}
-.terms-gate {
-  min-height: 100vh;
-  display: grid;
-  place-items: center;
-  padding: 24px;
-}
-.terms-gate .card {
-  max-width: 560px;
-  width: 100%;
-}
-.terms-gate ul {
-  padding-left: 20px;
-  line-height: 1.7;
-}
-.terms-text h3 {
-  margin-top: 16px;
 }
 .terms-gate {
   min-height: 100vh;

@@ -25,8 +25,7 @@ export function BusinessesPage() {
   function businessDialog(record?: Business) {
     app.dialog({
       title: record ? "Edit business" : "Add business",
-      description:
-        "Ownership share is indicative, not a payout. Opening retained profit is a historical profit reference, not new cash.",
+      description: "Your share is a guide, not a payout.",
       fields: [
         { key: "name", label: "Business name" },
         { key: "ownershipBps", label: "My ownership (%)", type: "rate" },
@@ -121,8 +120,7 @@ export function BusinessesPage() {
     );
     app.dialog({
       title: `Distribute profit: ${b.name}`,
-      description:
-        "Record an actual agreed payout. Ownership percentages do not automatically determine it. A payout to you is one transfer, not a second business receipt.",
+      description: "Record a payout that was actually made.",
       fields: [
         {
           key: "accountId",
@@ -171,7 +169,7 @@ export function BusinessesPage() {
               value: e.id,
               label: `${e.due} / ${fmt(eventRemaining(s, e))} remaining`,
             })),
-          help: "Link an already planned payout so the forecast does not keep expecting the same money.",
+          help: "Pick the planned payout this settles.",
         },
       ],
       values: {
@@ -216,8 +214,7 @@ export function BusinessesPage() {
   function expectedDistribution(b: Business) {
     app.dialog({
       title: `Plan distribution: ${b.name}`,
-      description:
-        "An estimate only. Receiving it later will require actual retained profit and business cash, and will use the shared Income payment calendar.",
+      description: "An estimate. It will show in Income until you receive it.",
       fields: [
         {
           key: "sourceAccountId",
@@ -285,8 +282,7 @@ export function BusinessesPage() {
   return (
     <>
       <PageHead
-        title="Businesses & distributions"
-        subtitle="Business money, kept separate from yours."
+        title="Businesses"
         action={
           <AddButton onClick={() => businessDialog()}>Add business</AddButton>
         }
@@ -319,7 +315,7 @@ export function BusinessesPage() {
               <Metric
                 label="Business cash"
                 value={fmt(stats.cash)}
-                hint={`Available for distribution: ${fmt(stats.availableCash)} / liabilities: ${fmt(stats.liabilities)}`}
+                hint={`Can distribute: ${fmt(stats.availableCash)}`}
               />
               <Metric label="Business revenue" value={fmt(stats.revenue)} />
               <Metric label="Operating expenses" value={fmt(stats.expenses)} />
@@ -332,7 +328,6 @@ export function BusinessesPage() {
               <Metric
                 label="Indicative ownership profit share"
                 value={fmt(stats.indicativeShare)}
-                hint="Not a distribution or personal available cash"
               />
               <Metric label="Retained profit" value={fmt(stats.retained)} />
               <Metric
@@ -419,7 +414,7 @@ export function BusinessesPage() {
                           onClick={() =>
                             app.confirm(
                               "Reverse actual distribution?",
-                              "Confirm the money was actually returned. This posts one opposite cash movement and restores retained profit; it does not erase the original.",
+                              "Only if the money was returned. This adds an opposite entry and keeps the original.",
                               async () =>
                                 app.mutate(
                                   "Reverse linked business distribution",
@@ -462,7 +457,6 @@ export function BusinessesPage() {
           </Card>
         );
       })}
-      <p className="notice">Based on the income and costs you've recorded.</p>
     </>
   );
 }
@@ -477,8 +471,7 @@ export function AllowanceWorkspace() {
     );
     app.dialog({
       title: "Plan an allowance",
-      description:
-        "A plan is not a cash receipt. Use existing personal cash or link an expected payment; the ledger changes only when you record an actual receipt, expense or savings movement.",
+      description: "A plan only. Your balances don't change.",
       fields: [
         { key: "name", label: "Allowance name" },
         { key: "amount", label: "Allowance envelope", type: "money" },
@@ -554,7 +547,7 @@ export function AllowanceWorkspace() {
     app.dialog({
       title: "Return unspent allowance to savings",
       description:
-        "Confirm an actual transfer. The category limit decreases by the returned amount, and exactly one linked transfer credits savings. No income or expense is added.",
+        "Records a transfer to savings and lowers this category's limit.",
       fields: [
         {
           key: "category",
@@ -654,11 +647,7 @@ export function AllowanceWorkspace() {
                 value={fmt(stats.actual)}
                 hint={`Actually funded savings/commitments: ${fmt(stats.funding)}`}
               />
-              <Metric
-                label="Current cash backing"
-                value={fmt(backing)}
-                hint="Projected receipts are not available money"
-              />
+              <Metric label="Current cash backing" value={fmt(backing)} />
             </div>
             <div className="actions">
               <Button secondary onClick={() => allocationDialog(app, b)}>
@@ -694,7 +683,7 @@ export function AllowanceWorkspace() {
                     onClick={() =>
                       app.confirm(
                         "Undo allowance savings return?",
-                        "This removes the linked transfer and restores the planned category limit. Use only to correct a movement that did not occur.",
+                        "Removes the transfer and restores the limit. Only if the money didn't move.",
                         async () =>
                           app.mutate(
                             "Undo complete allowance savings return",

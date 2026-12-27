@@ -124,8 +124,7 @@ export function fundingDialog(app: AppContext, b: Budget, category = "") {
   ];
   app.dialog({
     title: "Reallocate budget funding",
-    description:
-      "Move unused planned limits, not cash. The original allocation and the expense remain unchanged. Review the sources, then save.",
+    description: "Moves planned amounts only, not cash.",
     fields,
     values: {
       id: uid(),
@@ -239,6 +238,7 @@ export function BudgetActivity({
         <p className="muted">No categories yet. Add one to start.</p>
       ) : (
         <Table
+          className="compact budget-table"
           headers={["Category", "Budget", "Spent", "Left", "Status", "Actions"]}
         >
           {model.rows.map((row) => (
@@ -254,7 +254,6 @@ export function BudgetActivity({
                         {t.date} / {t.description} / {fmt(t.amount)}
                       </p>
                     ))}
-                  <small>Latest 10 payments.</small>
                 </details>
               </td>
               <td>
@@ -268,11 +267,15 @@ export function BudgetActivity({
                 <Badge warning={row.remaining < 0}>{fmt(row.remaining)}</Badge>
               </td>
               <td>
-                <Badge
-                  warning={["Over budget", "Unbudgeted"].includes(row.status)}
+                <span
+                  className={row.status === "On track" ? "on-track" : undefined}
                 >
-                  {row.status}
-                </Badge>
+                  <Badge
+                    warning={["Over budget", "Unbudgeted"].includes(row.status)}
+                  >
+                    {row.status}
+                  </Badge>
+                </span>
                 <Progress value={row.actual} total={row.planned} />
               </td>
               <td>
@@ -329,7 +332,7 @@ export function BudgetActivity({
                     remove={() =>
                       app.confirm(
                         "Remove category allocation?",
-                        "The expense history stays intact. Reallocations and savings returns must remain valid.",
+                        "Your expenses are kept.",
                         async () =>
                           app.mutate(
                             "Remove original budget allocation",
@@ -373,7 +376,7 @@ export function BudgetActivity({
                       onClick={() =>
                         app.confirm(
                           "Undo this reallocation?",
-                          "This restores planned limits only. Spending remains recorded and may become over budget again.",
+                          "Restores the planned amounts. Spending is kept.",
                           async () =>
                             app.mutate("Reverse budget reallocation", (draft) =>
                               reallocateBudget(draft, {
