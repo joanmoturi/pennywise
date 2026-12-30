@@ -10,7 +10,7 @@ import { beforeEach, afterEach, expect, it, vi } from "vitest";
 import { Context, type DialogSpec } from "../src/context";
 import { FormDialog } from "../src/ui";
 import { RecurringPage, MonthlyReviewPage } from "../src/pages-expenses";
-import { IncomePage, ObligationsPage } from "../src/pages-records";
+import { BudgetsPage, IncomePage, ObligationsPage } from "../src/pages-records";
 import { Repository, openDatabase } from "../src/storage";
 import type { State } from "../src/domain";
 import { generateOccurrences } from "../src/expense-engine";
@@ -392,6 +392,38 @@ it("cleared debts leave the main list and explain why they cannot be deleted", a
     expect(
       await screen.findByText(/payments in your history/),
     ).toBeInTheDocument();
+  } finally {
+    db.close();
+  }
+});
+it("marking a budget category paid is a tick only, and a new month starts unpaid", async () => {
+  const db = await openDatabase(`TEST-paid-${crypto.randomUUID()}`);
+  try {
+    const repo = new Repository(db);
+    const s = fixture();
+    s.settings.activeBudgetId = budget(s, "10000", "Rent").id;
+    budget(s, "500", "Food");
+    s.transactions.push(tx("expense", "600"));
+    const before = await repo.restore(s);
+    render(
+      <Harness initial={before} repo={repo}>
+        <BudgetsPage />
+      </Harness>,
+    );
+    expect(screen.getByText("Paid 0 of 2")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Mark paid: Rent" }));
+    expect(await screen.findByText("Paid 1 of 2")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Mark paid: Food" }));
+    expect(await screen.findByText("Paid, over budget")).toBeInTheDocument();
+    const after = (await repo.read())!;
+    expect(after.budgets[0].paidCategories).toEqual(["Rent", "Food"]);
+    expect(after.transactions).toEqual(before.transactions);
+    expect(summary(after)).toEqual(summary(before));
+    fireEvent.click(screen.getByRole("button", { name: "Undo paid: Food" }));
+    expect(await screen.findByText("Paid 1 of 2")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Start next month" }));
+    expect(await screen.findByText("Paid 0 of 2")).toBeInTheDocument();
+    expect((await repo.read())!.budgets[0].paidCategories).toEqual(["Rent"]);
   } finally {
     db.close();
   }

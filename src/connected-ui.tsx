@@ -5,7 +5,12 @@ import { categorySuggestions } from "./category-suggestions";
 import { formatMoney, sum } from "./money";
 import { budgetActual, budgetFunding, rolloverAmount } from "./engine";
 import { effectiveAllocations, captured } from "./expense-engine";
-import { personalExpense, reallocateBudget } from "./connected-finance";
+import {
+  personalExpense,
+  reallocateBudget,
+  renamePaidCategory,
+  setCategoryPaid,
+} from "./connected-finance";
 import { editTransaction } from "./forms";
 import { Table, Button, Badge, Progress, Actions } from "./ui";
 
@@ -89,9 +94,11 @@ export function allocationDialog(
         const index = current.allocations.findIndex(
           (a) => a.category === category,
         );
-        if (before && index >= 0)
-          current.allocations[index] = v as Budget["allocations"][number];
-        else current.allocations.push(v as Budget["allocations"][number]);
+        if (before && index >= 0) {
+          const item = v as Budget["allocations"][number];
+          renamePaidCategory(current, before.category, item.category);
+          current.allocations[index] = item;
+        } else current.allocations.push(v as Budget["allocations"][number]);
       }),
   });
 }
@@ -197,17 +204,22 @@ export function BudgetActivity({
         const actual = sum([budgetActual(s, b, category), funding]);
         const decided = captured(s, b.id, category);
         const originallyPlanned = original.some((a) => a.category === category);
+        const paid = !!a && !!b.paidCategories?.includes(category);
         const status = !a
           ? "Unbudgeted"
-          : !originallyPlanned
+          : paid
             ? actual > planned
-              ? "Unexpected / partly funded"
-              : "Unexpected / funded"
-            : actual > planned
-              ? "Over budget"
-              : planned > 0 && actual >= planned * 0.8
-                ? "Nearing limit"
-                : "On track";
+              ? "Paid, over budget"
+              : "Paid"
+            : !originallyPlanned
+              ? actual > planned
+                ? "Unexpected / partly funded"
+                : "Unexpected / funded"
+              : actual > planned
+                ? "Over budget"
+                : planned > 0 && actual >= planned * 0.8
+                  ? "Nearing limit"
+                  : "On track";
         return {
           category,
           a,
@@ -215,6 +227,7 @@ export function BudgetActivity({
           actual,
           remaining: sum([planned, -actual, -decided]),
           status,
+          paid,
           original: sum([
             original.find((a) => a.category === category)?.amount ?? 0,
             rolloverAmount(s, b, category),
@@ -223,8 +236,14 @@ export function BudgetActivity({
       }),
     };
   }, [s, b]);
+  const budgeted = model.rows.filter((row) => row.a);
   return (
     <>
+      {budgeted.length > 0 && (
+        <p className="muted">
+          Paid {budgeted.filter((row) => row.paid).length} of {budgeted.length}
+        </p>
+      )}
       <div className="actions">
         <Button
           secondary
@@ -271,7 +290,11 @@ export function BudgetActivity({
                   className={row.status === "On track" ? "on-track" : undefined}
                 >
                   <Badge
-                    warning={["Over budget", "Unbudgeted"].includes(row.status)}
+                    warning={[
+                      "Over budget",
+                      "Paid, over budget",
+                      "Unbudgeted",
+                    ].includes(row.status)}
                   >
                     {row.status}
                   </Badge>
@@ -280,6 +303,23 @@ export function BudgetActivity({
               </td>
               <td>
                 <div className="actions">
+                  {row.a && (
+                    <button
+                      className="text-button"
+                      aria-label={`${row.paid ? "Undo paid" : "Mark paid"}: ${row.category}`}
+                      onClick={() =>
+                        void app.mutate("Mark budget category paid", (draft) =>
+                          setCategoryPaid(
+                            draft.budgets.find((x) => x.id === b.id)!,
+                            row.category,
+                            !row.paid,
+                          ),
+                        )
+                      }
+                    >
+                      {row.paid ? "Undo paid" : "Mark paid"}
+                    </button>
+                  )}
                   <button
                     className="text-button"
                     onClick={() =>
@@ -343,6 +383,7 @@ export function BudgetActivity({
                               current.allocations = current.allocations.filter(
                                 (a) => a.category !== row.category,
                               );
+                              setCategoryPaid(current, row.category, false);
                             },
                           ),
                       )

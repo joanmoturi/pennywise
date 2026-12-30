@@ -1352,6 +1352,9 @@ pre {
 .budget-buttons {
   margin-bottom: 8px;
 }
+.budget-table td .actions {
+  column-gap: 16px;
+}
 
 @media (max-width: 800px) {
   .item-list .item-row > summary {

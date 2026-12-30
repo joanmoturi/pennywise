@@ -1,3 +1,4 @@
+import { renamePaidCategory } from "./connected-finance";
 import { useMemo, useState } from "react";
 import { CalendarDays, Copy, Check, Archive, Paperclip } from "lucide-react";
 import { useApp } from "./context";
@@ -1376,7 +1377,14 @@ export function BudgetsPage() {
           const target = s.budgets.find((a) => a.id === b.id)!;
           const item = v as Budget["allocations"][number];
           if (index === undefined) target.allocations.push(item);
-          else target.allocations[index] = item;
+          else {
+            renamePaidCategory(
+              target,
+              target.allocations[index].category,
+              item.category,
+            );
+            target.allocations[index] = item;
+          }
         }),
     });
   }
@@ -1482,6 +1490,7 @@ export function BudgetsPage() {
                   copy.profileId = copy.id;
                   copy.name += " (copy)";
                   copy.archived = false;
+                  delete copy.paidCategories;
                   s.budgets.push(copy);
                 })
               }
@@ -1548,6 +1557,7 @@ export function BudgetsPage() {
                             ),
                           );
                     next.archived = false;
+                    delete next.paidCategories;
                     s.budgets.push(next);
                   },
                 )

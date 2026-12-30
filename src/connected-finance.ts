@@ -203,6 +203,19 @@ export function categoryPosition(s: State, b: Budget, category: string) {
           : "On track",
   };
 }
+/** Ticks a budget category as paid (or not). Touches no money records. */
+export function setCategoryPaid(b: Budget, category: string, paid: boolean) {
+  const list = (b.paidCategories ?? []).filter((c) => c !== category);
+  if (paid) list.push(category);
+  if (list.length) b.paidCategories = list;
+  else delete b.paidCategories;
+}
+/** Keeps the paid tick when a category is renamed. */
+export function renamePaidCategory(b: Budget, from: string, to: string) {
+  if (from === to || !b.paidCategories?.includes(from)) return;
+  setCategoryPaid(b, from, false);
+  setCategoryPaid(b, to, true);
+}
 export function reallocateBudget(s: State, change: BudgetChange) {
   const b = s.budgets.find((b) => b.id === change.budgetId && !b.archived);
   if (!b || b.start > today() || b.end < today())

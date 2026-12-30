@@ -222,6 +222,8 @@ export const budgetSchema = z
     frequency: z.enum(["weekly", "monthly", "custom"]),
     profileId: id,
     allocations: z.array(allocationSchema).max(500),
+    // Ticked off by hand. A reminder only: never affects balances or spending.
+    paidCategories: z.array(name).max(1000).optional(),
     rollover: z.boolean(),
     archived: z.boolean(),
     notes: text,

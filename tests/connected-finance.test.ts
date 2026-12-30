@@ -1,3 +1,4 @@
+import { renamePaidCategory, setCategoryPaid } from "../src/connected-finance";
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import { uid, type State, type BudgetChange } from "../src/domain";
 import {
@@ -664,4 +665,13 @@ describe("allowance plans and actual savings returns", () => {
       expenses: 0,
     });
   });
+});
+
+it("a paid tick follows a renamed category and clears cleanly", () => {
+  const b = budget(fixture(), "100", "Rent");
+  setCategoryPaid(b, "Rent", true);
+  renamePaidCategory(b, "Rent", "House rent");
+  expect(b.paidCategories).toEqual(["House rent"]);
+  setCategoryPaid(b, "House rent", false);
+  expect("paidCategories" in b).toBe(false);
 });
