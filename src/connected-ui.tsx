@@ -304,8 +304,8 @@ export function BudgetActivity({
               <td>
                 <div className="actions">
                   {row.a && (
-                    <button
-                      className="text-button"
+                    <Button
+                      secondary
                       aria-label={`${row.paid ? "Undo paid" : "Mark paid"}: ${row.category}`}
                       onClick={() =>
                         void app.mutate("Mark budget category paid", (draft) =>
@@ -318,10 +318,10 @@ export function BudgetActivity({
                       }
                     >
                       {row.paid ? "Undo paid" : "Mark paid"}
-                    </button>
+                    </Button>
                   )}
-                  <button
-                    className="text-button"
+                  <Button
+                    secondary
                     onClick={() =>
                       row.a?.purpose === "reserve"
                         ? app.navigate("reserves")
@@ -353,14 +353,14 @@ export function BudgetActivity({
                     {row.a && row.a.purpose !== "spending"
                       ? "Fund commitment"
                       : "Add expense"}
-                  </button>
+                  </Button>
                   {(!row.a || row.remaining < 0) && (
-                    <button
-                      className="text-button"
+                    <Button
+                      secondary
                       onClick={() => fundingDialog(app, b, row.category)}
                     >
                       Fund expense
-                    </button>
+                    </Button>
                   )}
                   <Actions
                     label={row.category}
