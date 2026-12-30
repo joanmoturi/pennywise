@@ -650,6 +650,14 @@ export function deleteRecord(
           throw new Error(
             "This record was already removed. No other records were deleted.",
           );
+        // Repayments need their debt; removing it would orphan real cash history.
+        if (
+          (kind === "liabilities" || kind === "receivables") &&
+          s.transactions.some((t) => t.relatedId === record.id)
+        )
+          throw new Error(
+            "This debt has payments in your history, so it can't be deleted. Once cleared, it moves to Cleared.",
+          );
         list.splice(index, 1);
       });
     },

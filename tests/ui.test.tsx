@@ -10,12 +10,20 @@ import { beforeEach, afterEach, expect, it, vi } from "vitest";
 import { Context, type DialogSpec } from "../src/context";
 import { FormDialog } from "../src/ui";
 import { RecurringPage, MonthlyReviewPage } from "../src/pages-expenses";
-import { IncomePage } from "../src/pages-records";
+import { IncomePage, ObligationsPage } from "../src/pages-records";
 import { Repository, openDatabase } from "../src/storage";
 import type { State } from "../src/domain";
 import { generateOccurrences } from "../src/expense-engine";
 import { summary, eventRemaining } from "../src/engine";
-import { fixture, recurring, budget, tx, cash, receivable } from "./fixtures";
+import {
+  fixture,
+  recurring,
+  budget,
+  tx,
+  cash,
+  receivable,
+  liability,
+} from "./fixtures";
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
@@ -354,4 +362,37 @@ it("successful saves wait for persistence before closing and closing is disabled
   expect(screen.getByRole("button", { name: "Close dialog" })).toBeDisabled();
   finish();
   await waitFor(() => expect(close).toHaveBeenCalledOnce());
+});
+it("cleared debts leave the main list and explain why they cannot be deleted", async () => {
+  const db = await openDatabase(`TEST-cleared-${crypto.randomUUID()}`);
+  try {
+    const repo = new Repository(db);
+    const s = fixture();
+    liability(s, "1000").name = "TEST cleared debt";
+    liability(s, "2000", "open").name = "TEST open debt";
+    s.transactions.push(
+      tx("liability_repayment", "1000", { relatedId: "business" }),
+    );
+    const { container } = render(
+      <Harness initial={await repo.restore(s)} repo={repo}>
+        <ObligationsPage />
+      </Harness>,
+    );
+    const fold = screen.getByText("Cleared (1)").closest("details")!;
+    expect(fold.open).toBe(false);
+    expect(within(fold).getByText("TEST cleared debt")).toBeInTheDocument();
+    expect(within(fold).queryByText("TEST open debt")).toBeNull();
+    expect(container.querySelector(".grid.cards")).toHaveTextContent(
+      "TEST open debt",
+    );
+    fireEvent.click(
+      within(fold).getByRole("button", { name: /delete TEST cleared debt/i }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(
+      await screen.findByText(/payments in your history/),
+    ).toBeInTheDocument();
+  } finally {
+    db.close();
+  }
 });

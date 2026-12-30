@@ -981,6 +981,119 @@ export function ObligationsPage({
   const fmt = (n: number) => formatMoney(n, s.settings.currency);
   const kind: Collection = receivables ? "receivables" : "liabilities";
   const records = receivables ? s.receivables : s.liabilities;
+  const isCleared = (r: (typeof records)[number]) =>
+    outstanding(s, r.id, receivables ? "receivable" : "liability") === 0;
+  const cleared = records.filter(isCleared);
+  const current = records.filter((r) => !isCleared(r));
+  const debtCard = (r: (typeof records)[number]) => {
+    const left = outstanding(s, r.id, receivables ? "receivable" : "liability");
+    const written =
+      receivables && s.receivables.find((a) => a.id === r.id)?.writtenOff;
+    return (
+      <Card key={r.id}>
+        <div className="card-head">
+          <Badge warning={left > 0 && r.due < today()}>
+            {written
+              ? "written off"
+              : left === 0
+                ? "fully repaid"
+                : r.due < today()
+                  ? "overdue"
+                  : left < r.principal
+                    ? "partially repaid"
+                    : "outstanding"}
+          </Badge>
+          <Actions
+            label={r.name}
+            edit={() => editRecord(app, kind, r)}
+            remove={() => deleteRecord(app, kind, r)}
+          />
+        </div>
+        <h3>{r.name}</h3>
+        <div className="big-number">{fmt(left)}</div>
+        <p>
+          Due {r.due} / priority {r.priority}
+        </p>
+        <Progress value={r.principal - left} total={r.principal} />
+        <small>Original principal: {fmt(r.principal)}</small>
+        <p>
+          Already {receivables ? "received" : "paid"}: {fmt(r.principal - left)}{" "}
+          / originated {r.date}
+        </p>
+        <Button
+          secondary
+          onClick={() =>
+            editTransaction(app, undefined, {
+              type: receivables ? "loan_recovery" : "liability_repayment",
+              relatedId: r.id,
+              accountId: r.accountId,
+              amount: left,
+              category: receivables ? "Loan recovery" : "Business repayment",
+              description: `Repayment: ${r.name}`,
+            })
+          }
+          disabled={left === 0}
+        >
+          Record repayment
+        </Button>
+        <button
+          className="text-button"
+          onClick={() =>
+            editTransaction(app, undefined, {
+              type: receivables ? "loan_disbursement" : "liability_draw",
+              relatedId: r.id,
+              amount: r.principal,
+              accountId: r.accountId,
+              category: receivables
+                ? "Loan disbursement"
+                : "Borrowed business funds",
+              description: `${receivables ? "Lend" : "Draw"}: ${r.name}`,
+            })
+          }
+        >
+          Record new {receivables ? "disbursement" : "draw"}
+        </button>
+        {receivables && (
+          <>
+            <button
+              className="text-button"
+              onClick={() => addSchedule(app, "receivable", r.id)}
+            >
+              Add repayment schedule
+            </button>
+            {!written && (
+              <button
+                className="text-button danger"
+                onClick={() =>
+                  app.confirm(
+                    "Write off this loan?",
+                    "The outstanding receivable will be removed from asset totals, but its historical transactions are preserved.",
+                    async () =>
+                      app.mutate("Write off receivable", (s) => {
+                        s.receivables.find((a) => a.id === r.id)!.writtenOff =
+                          true;
+                      }),
+                  )
+                }
+              >
+                Write off balance
+              </button>
+            )}
+          </>
+        )}
+        <details>
+          <summary>Repayment history</summary>
+          {s.transactions
+            .filter((t) => t.relatedId === r.id)
+            .map((t) => (
+              <p key={t.id}>
+                {t.date} / {t.type.replaceAll("_", " ")} / {fmt(t.amount)}
+              </p>
+            ))}
+        </details>
+      </Card>
+    );
+  };
   const changeDebtView = (section: string) => {
     app.navigate(section);
     requestAnimationFrame(() =>
@@ -1048,130 +1161,15 @@ export function ObligationsPage({
           }
         />
       ) : (
-        <div className="grid cards">
-          {records.map((r) => {
-            const left = outstanding(
-              s,
-              r.id,
-              receivables ? "receivable" : "liability",
-            );
-            const written =
-              receivables &&
-              s.receivables.find((a) => a.id === r.id)?.writtenOff;
-            return (
-              <Card key={r.id}>
-                <div className="card-head">
-                  <Badge warning={left > 0 && r.due < today()}>
-                    {written
-                      ? "written off"
-                      : left === 0
-                        ? "fully repaid"
-                        : r.due < today()
-                          ? "overdue"
-                          : left < r.principal
-                            ? "partially repaid"
-                            : "outstanding"}
-                  </Badge>
-                  <Actions
-                    label={r.name}
-                    edit={() => editRecord(app, kind, r)}
-                    remove={() => deleteRecord(app, kind, r)}
-                  />
-                </div>
-                <h3>{r.name}</h3>
-                <div className="big-number">{fmt(left)}</div>
-                <p>
-                  Due {r.due} / priority {r.priority}
-                </p>
-                <Progress value={r.principal - left} total={r.principal} />
-                <small>Original principal: {fmt(r.principal)}</small>
-                <p>
-                  Already {receivables ? "received" : "paid"}:{" "}
-                  {fmt(r.principal - left)} / originated {r.date}
-                </p>
-                <Button
-                  secondary
-                  onClick={() =>
-                    editTransaction(app, undefined, {
-                      type: receivables
-                        ? "loan_recovery"
-                        : "liability_repayment",
-                      relatedId: r.id,
-                      accountId: r.accountId,
-                      amount: left,
-                      category: receivables
-                        ? "Loan recovery"
-                        : "Business repayment",
-                      description: `Repayment: ${r.name}`,
-                    })
-                  }
-                  disabled={left === 0}
-                >
-                  Record repayment
-                </Button>
-                <button
-                  className="text-button"
-                  onClick={() =>
-                    editTransaction(app, undefined, {
-                      type: receivables
-                        ? "loan_disbursement"
-                        : "liability_draw",
-                      relatedId: r.id,
-                      amount: r.principal,
-                      accountId: r.accountId,
-                      category: receivables
-                        ? "Loan disbursement"
-                        : "Borrowed business funds",
-                      description: `${receivables ? "Lend" : "Draw"}: ${r.name}`,
-                    })
-                  }
-                >
-                  Record new {receivables ? "disbursement" : "draw"}
-                </button>
-                {receivables && (
-                  <>
-                    <button
-                      className="text-button"
-                      onClick={() => addSchedule(app, "receivable", r.id)}
-                    >
-                      Add repayment schedule
-                    </button>
-                    {!written && (
-                      <button
-                        className="text-button danger"
-                        onClick={() =>
-                          app.confirm(
-                            "Write off this loan?",
-                            "The outstanding receivable will be removed from asset totals, but its historical transactions are preserved.",
-                            async () =>
-                              app.mutate("Write off receivable", (s) => {
-                                s.receivables.find(
-                                  (a) => a.id === r.id,
-                                )!.writtenOff = true;
-                              }),
-                          )
-                        }
-                      >
-                        Write off balance
-                      </button>
-                    )}
-                  </>
-                )}
-                <details>
-                  <summary>Repayment history</summary>
-                  {s.transactions
-                    .filter((t) => t.relatedId === r.id)
-                    .map((t) => (
-                      <p key={t.id}>
-                        {t.date} / {t.type.replaceAll("_", " ")} /{" "}
-                        {fmt(t.amount)}
-                      </p>
-                    ))}
-                </details>
-              </Card>
-            );
-          })}
-        </div>
+        current.length > 0 && (
+          <div className="grid cards">{current.map(debtCard)}</div>
+        )
+      )}
+      {cleared.length > 0 && (
+        <details>
+          <summary>Cleared ({cleared.length})</summary>
+          <div className="grid cards">{cleared.map(debtCard)}</div>
+        </details>
       )}
       {receivables ? (
         <PaymentCalendar kinds={["receivable"]} />

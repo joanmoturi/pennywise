@@ -7,7 +7,7 @@ import {
 } from "../src/forms";
 import { Repository, openDatabase } from "../src/storage";
 import type { AppContext, DialogSpec } from "../src/context";
-import { fixture, tx } from "./fixtures";
+import { fixture, liability, tx } from "./fixtures";
 import { pasteExpenses } from "../src/pasted-expenses-ui";
 
 beforeEach(() => {
@@ -95,6 +95,27 @@ it.each(kinds)(
     }
   },
 );
+it("deleting a debt with repayments explains why and keeps the history", async () => {
+  const h = await harness();
+  try {
+    await h.app.mutate("TEST cleared debt", (s) => {
+      liability(s, "1000");
+      s.transactions.push(
+        tx("liability_repayment", "1000", { relatedId: "business" }),
+      );
+    });
+    const before = await h.repo.read();
+    deleteRecord(
+      h.app,
+      "liabilities",
+      before.liabilities.find((l) => l.id === "business")!,
+    );
+    await expect(h.confirm()).rejects.toThrow(/payments in your history/);
+    expect(await h.repo.read()).toEqual(before);
+  } finally {
+    h.db.close();
+  }
+});
 it("stale record edits cannot resurrect a deleted record or overwrite another tab's changes", async () => {
   const h = await harness();
   try {
